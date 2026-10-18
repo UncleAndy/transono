@@ -1,0 +1,28 @@
+name: ci
+
+on: [push, pull_request]
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: System dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpipewire-0.3-dev libasound2-dev libclang-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      # fmt and clippy are deliberately not gates here: the tree does not pass
+      # either of them today (pre-existing, unrelated to the macOS port).
+      - run: cargo build --bins
+      - run: cargo test
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # Library only: the transonovirt binary drives PipeWire devices and is
+      # Linux-only by nature, so it is not built here.
+      - run: cargo build --lib
+      - run: cargo test --lib
