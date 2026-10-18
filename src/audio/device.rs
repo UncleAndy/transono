@@ -1,7 +1,8 @@
 //! Audio device discovery and open/create contracts.
 //!
 //! High-level orchestration depends on [`AudioDeviceFactory`] rather than a
-//! concrete backend ([`crate::audio::cpal`], [`crate::audio::pipewire`]).
+//! concrete backend ([`crate::audio::cpal`], and `crate::audio::pipewire` on
+//! Linux).
 
 use crate::audio::{AudioFormat, AudioInput, AudioOutput};
 use crate::core::error::Result;

@@ -1,7 +1,7 @@
 //! Audio devices, buffers, encoding, and DSP pipelines.
 //!
 //! Hot paths should avoid allocation: prefer pooled frames/PCM and
-//! slice-based processing. Device backends: [`cpal`], [`pipewire`].
+//! slice-based processing. Device backends: [`cpal`], and `pipewire` on Linux.
 
 /// High-level audio buffer management and lock-free queues.
 pub mod audio_buffer;
@@ -46,7 +46,9 @@ pub mod input;
 pub mod output;
 /// CPAL audio backend.
 pub mod cpal;
-/// PipeWire audio backend.
+/// PipeWire audio backend. Linux only: the crate is not even a dependency
+/// on other platforms (see Cargo.toml).
+#[cfg(target_os = "linux")]
 pub mod pipewire;
 
 pub use audio_buffer::*;
@@ -67,4 +69,5 @@ pub use device::*;
 pub use input::*;
 pub use output::*;
 pub use cpal::*;
+#[cfg(target_os = "linux")]
 pub use pipewire::*;

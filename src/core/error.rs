@@ -56,7 +56,9 @@ pub enum CoreError {
     #[error("Unsupported channel layout")]
     UnsupportedChannelLayout(),
 
-    /// PipeWire client or graph operation failure.
+    /// PipeWire client or graph operation failure. Linux only: on other
+    /// platforms the crate is not a dependency at all (see Cargo.toml).
+    #[cfg(target_os = "linux")]
     #[error(transparent)]
     Pipewire(#[from] pipewire::Error),
 
