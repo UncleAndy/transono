@@ -1,15 +1,37 @@
-use anyhow::{anyhow, Result};
-use clap::Parser;
-use daemonize::Daemonize;
-use transono::ctl::pipewire::VirtualAudioDevices;
-use pipewire::main_loop::MainLoopRc;
-use pipewire::context::ContextRc;
-use std::ffi::CString;
-use std::fs;
-use std::path::PathBuf;
 use std::process;
-use std::io::Read;
 
+#[cfg(target_os = "linux")]
+use anyhow::{anyhow, Result};
+#[cfg(target_os = "linux")]
+use clap::Parser;
+#[cfg(target_os = "linux")]
+use daemonize::Daemonize;
+#[cfg(target_os = "linux")]
+use pipewire::context::ContextRc;
+#[cfg(target_os = "linux")]
+use pipewire::main_loop::MainLoopRc;
+#[cfg(target_os = "linux")]
+use std::ffi::CString;
+#[cfg(target_os = "linux")]
+use std::fs;
+#[cfg(target_os = "linux")]
+use std::io::Read;
+#[cfg(target_os = "linux")]
+use std::path::PathBuf;
+#[cfg(target_os = "linux")]
+use transono::ctl::pipewire::VirtualAudioDevices;
+
+/// `transonovirt` drives PipeWire virtual audio devices, which exist on Linux
+/// only. On other platforms the binary says so instead of quietly doing nothing:
+/// a binary that silently succeeds without managing a device is worse than a
+/// missing one.
+#[cfg(not(target_os = "linux"))]
+fn main() {
+    eprintln!("transonovirt manages PipeWire virtual audio devices and exists on Linux only");
+    process::exit(1);
+}
+
+#[cfg(target_os = "linux")]
 #[derive(Parser)]
 #[command(author, version, about)]
 struct Cli {
@@ -19,6 +41,7 @@ struct Cli {
     language: Option<String>,
 }
 
+#[cfg(target_os = "linux")]
 fn get_cache_dir() -> PathBuf {
     let mut path = dirs::cache_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
     path.push("transonovirt");
@@ -26,18 +49,21 @@ fn get_cache_dir() -> PathBuf {
     path
 }
 
+#[cfg(target_os = "linux")]
 fn get_pid_file(language: &str) -> PathBuf {
     let mut path = get_cache_dir();
     path.push(format!("{}.pid", language));
     path
 }
 
+#[cfg(target_os = "linux")]
 fn get_log_file(language: &str) -> PathBuf {
     let mut path = get_cache_dir();
     path.push(format!("{}.log", language));
     path
 }
 
+#[cfg(target_os = "linux")]
 fn main() -> Result<()> {
     let cli = Cli::parse();
 
