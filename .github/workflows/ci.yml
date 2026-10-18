@@ -22,7 +22,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      # Library only: the transonovirt binary drives PipeWire devices and is
-      # Linux-only by nature, so it is not built here.
-      - run: cargo build --lib
+      # The binaries are built too: transonovirt drives PipeWire devices and is
+      # Linux-only by nature, so on Darwin it is gated down to a stub that says
+      # so. Building it keeps a Linux-only import from creeping back unnoticed
+      # — a --lib check would never see it.
+      - run: cargo build --bins
       - run: cargo test --lib
