@@ -7,6 +7,9 @@ use crate::ctl::pipewire::PipewireBackend;
 #[cfg(target_os = "windows")]
 use crate::ctl::windows::WindowsBackend;
 
+#[cfg(target_os = "macos")]
+use crate::ctl::macos::MacosBackend;
+
 /// CLI commands for device management.
 pub mod commands;
 /// Generic backend traits and types.
@@ -19,6 +22,10 @@ pub mod pipewire;
 #[cfg(target_os = "windows")]
 /// Windows-specific backend.
 pub mod windows;
+
+#[cfg(target_os = "macos")]
+/// macOS-specific backend. Virtual devices are not managed yet.
+pub mod macos;
 
 /// State management for virtual devices.
 pub mod state;
@@ -41,5 +48,17 @@ pub fn create_backend() -> Result<Box<dyn Backend>> {
             Ok(backend) => Ok(Box::new(backend)),
             Err(e) => Err(e),
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        MacosBackend::new().map(|backend| Box::new(backend) as Box<dyn Backend>)
+    }
+
+    #[cfg(not(any(target_os = "linux", target_os = "windows", target_os = "macos")))]
+    {
+        Err(crate::core::error::CoreError::Internal(
+            "no virtual device backend for this platform".to_string(),
+        ))
     }
 }
