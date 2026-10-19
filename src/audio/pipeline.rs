@@ -6,8 +6,8 @@ use symphonia::core::audio::AudioSpec;
 use crate::audio::processors::channel_converter::ChannelConverter;
 use crate::audio::processors::resampler::Resampler;
 use crate::audio::{
-    Audio, AudioFormat, AudioProcessor, DspProcessor, PcmAudio,
-    Pipeline, Processor, SharedPcmPool, PcmPool,
+    Audio, AudioFormat, AudioProcessor, DspProcessor, PcmAudio, PcmPool, Pipeline, Processor,
+    SharedPcmPool,
 };
 use crate::core::error::{CoreError, Result};
 
@@ -179,7 +179,7 @@ impl AudioPipeline {
             pool: Arc::new(PcmPool::new()),
         }
     }
- 
+
     /// Creates a new audio pipeline with a specific PCM pool.
     pub fn with_pool(stats: Arc<LatencyStats>, is_input: bool, pool: SharedPcmPool) -> Self {
         Self {
@@ -190,7 +190,7 @@ impl AudioPipeline {
             pool,
         }
     }
- 
+
     /// Creates a standalone audio pipeline without external stats.
     pub fn new_standalone(is_input: bool) -> Self {
         Self {
@@ -209,7 +209,11 @@ impl AudioPipeline {
     }
 
     /// Creates a pipeline for converting input audio between formats.
-    pub fn new_input_pipeline(stats: Arc<LatencyStats>, from: AudioFormat, to: AudioFormat) -> Result<Box<Self>> {
+    pub fn new_input_pipeline(
+        stats: Arc<LatencyStats>,
+        from: AudioFormat,
+        to: AudioFormat,
+    ) -> Result<Box<Self>> {
         let mut pipeline = Self::new(stats, true);
 
         let mut current_spec = from.spec();
@@ -234,7 +238,11 @@ impl AudioPipeline {
     }
 
     /// Creates a pipeline for converting output audio between formats.
-    pub fn new_output_pipeline(stats: Arc<LatencyStats>, from: AudioFormat, to: AudioFormat) -> Result<Box<Self>> {
+    pub fn new_output_pipeline(
+        stats: Arc<LatencyStats>,
+        from: AudioFormat,
+        to: AudioFormat,
+    ) -> Result<Box<Self>> {
         let mut pipeline = Self::new(stats, false);
 
         // Ресемплирование
@@ -294,7 +302,7 @@ impl AudioPipeline {
     /// Internal processing method that can be called from traits.
     pub fn process_audio(&mut self, audio: &mut Audio) -> Result<bool> {
         let mut in_scratch = false;
- 
+
         for processor in &mut self.processors {
             if processor.is_audio() {
                 if in_scratch {
@@ -305,7 +313,7 @@ impl AudioPipeline {
                     *audio = Audio::from_pcm(scratch)?;
                     in_scratch = false;
                 }
- 
+
                 if !processor.process_audio(audio)? {
                     return Ok(false);
                 }
@@ -314,13 +322,15 @@ impl AudioPipeline {
                     if let Some(ref mut scratch) = self.scratch_pcm {
                         audio.to_pcm_into(scratch)?;
                     } else {
-                        let mut scratch = self.pool.acquire(audio.buffer().spec().clone(), audio.buffer().frames());
+                        let mut scratch = self
+                            .pool
+                            .acquire(audio.buffer().spec().clone(), audio.buffer().frames());
                         audio.to_pcm_into(&mut scratch)?;
                         self.scratch_pcm = Some(scratch);
                     }
                     in_scratch = true;
                 }
- 
+
                 let scratch = self
                     .scratch_pcm
                     .as_mut()
@@ -330,7 +340,7 @@ impl AudioPipeline {
                 }
             }
         }
- 
+
         if in_scratch {
             let scratch = self
                 .scratch_pcm
@@ -338,7 +348,7 @@ impl AudioPipeline {
                 .ok_or_else(|| CoreError::Internal("scratch_pcm missing".to_string()))?;
             *audio = Audio::from_pcm(scratch)?;
         }
- 
+
         Ok(true)
     }
 
@@ -354,12 +364,19 @@ impl AudioPipeline {
                     in_audio = true;
                 }
 
-                if !processor.process_audio(current_audio.as_mut().ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?)? {
+                if !processor.process_audio(
+                    current_audio
+                        .as_mut()
+                        .ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?,
+                )? {
                     return Ok(false);
                 }
             } else {
                 if in_audio {
-                    current_audio.take().ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?.to_pcm_into(pcm)?;
+                    current_audio
+                        .take()
+                        .ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?
+                        .to_pcm_into(pcm)?;
                     in_audio = false;
                 }
 
@@ -370,7 +387,9 @@ impl AudioPipeline {
         }
 
         if in_audio {
-            current_audio.ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?.to_pcm_into(pcm)?;
+            current_audio
+                .ok_or_else(|| CoreError::Internal("current_audio missing".to_string()))?
+                .to_pcm_into(pcm)?;
         }
 
         Ok(true)
@@ -420,13 +439,13 @@ pub struct Pipelines {
     /// Shared PCM buffer pool.
     pub pool: SharedPcmPool,
 }
- 
+
 impl Pipelines {
     /// Creates a new set of pipelines with default statistics.
     pub fn new() -> Self {
         Self::with_stats(Arc::new(LatencyStats::default()))
     }
- 
+
     /// Creates a new set of pipelines with specified statistics.
     pub fn with_stats(stats: Arc<LatencyStats>) -> Self {
         let pool = Arc::new(PcmPool::new());
@@ -442,7 +461,9 @@ impl Pipelines {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::{Audio, Endianness, IdentityProcessor, PcmAudio, PcmFormat, Processor, EncodedAudioFormat};
+    use crate::audio::{
+        Audio, EncodedAudioFormat, Endianness, IdentityProcessor, PcmAudio, PcmFormat, Processor,
+    };
 
     #[test]
     fn test_nested_pipeline() {
@@ -471,11 +492,17 @@ mod tests {
         // Test TO_INTERNAL
         let internal_format = AudioFormat::from(EncodedAudioFormat::internal_format());
         let stats = Arc::new(LatencyStats::default());
-        let to_mono = AudioPipeline::new_input_pipeline(stats.clone(), spec_44100_stereo.clone(), internal_format).unwrap();
+        let to_mono = AudioPipeline::new_input_pipeline(
+            stats.clone(),
+            spec_44100_stereo.clone(),
+            internal_format,
+        )
+        .unwrap();
         assert!(!to_mono.is_empty());
 
         // Test FROM_INTERNAL
-        let from_mono = AudioPipeline::new_output_pipeline(stats, internal_format, spec_44100_stereo).unwrap();
+        let from_mono =
+            AudioPipeline::new_output_pipeline(stats, internal_format, spec_44100_stereo).unwrap();
         assert!(!from_mono.is_empty());
     }
 }

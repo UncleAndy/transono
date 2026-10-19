@@ -3,7 +3,7 @@ use std::{future::Future, net::SocketAddr};
 use anyhow::Result;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;
-use tokio_tungstenite::{accept_async, WebSocketStream};
+use tokio_tungstenite::{WebSocketStream, accept_async};
 
 /// Type alias for the WebSocket stream used in tests.
 pub type TestWebSocket = WebSocketStream<TcpStream>;
@@ -49,10 +49,7 @@ impl WebSocketTestServer {
         Ok(Self { addr })
     }
 
-    async fn handle_connection<F, Fut>(
-        stream: TcpStream,
-        handler: F,
-    ) -> Result<()>
+    async fn handle_connection<F, Fut>(stream: TcpStream, handler: F) -> Result<()>
     where
         F: Fn(TestWebSocket) -> Fut,
         Fut: Future<Output = Result<()>>,

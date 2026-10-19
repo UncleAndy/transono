@@ -5,15 +5,17 @@
 //! text (`SessionEvent::Text`) when `input_audio_transcription` is enabled
 //! on [`OpenAIRealtimeConfig`] and `Text` modality is requested.
 
+use crate::audio::output::BoxSink;
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
 use futures_util::{SinkExt, StreamExt};
-use crate::audio::output::BoxSink;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use crate::audio::{Audio, AudioCodecs, AudioDecoder, AudioEncoder, EncodedAudio, Pipelines, Pipeline};
+use crate::audio::{
+    Audio, AudioCodecs, AudioDecoder, AudioEncoder, EncodedAudio, Pipeline, Pipelines,
+};
 use crate::core::error::CoreError;
 use crate::core::protocol::Protocol;
 use crate::core::session::Session;
@@ -22,13 +24,13 @@ use crate::core::transport::Transport;
 use crate::core::{error::Result, provider::ProviderSession, websocket::WebSocketTransport};
 use crate::providers::openai::realtime::{
     AudioConfig, AudioFormat, AudioInputConfig, AudioOutputConfig, InputAudioBufferAppend,
-    InputAudioTranscription, ProtocolCommand::SessionUpdate,
-    SessionConfig, SessionUpdateEvent, commands::ProtocolCommand, config::OpenAIRealtimeConfig,
-    events::ProtocolEvent, protocol::RealtimeProtocol,
+    InputAudioTranscription, ProtocolCommand::SessionUpdate, SessionConfig, SessionUpdateEvent,
+    commands::ProtocolCommand, config::OpenAIRealtimeConfig, events::ProtocolEvent,
+    protocol::RealtimeProtocol,
 };
 
-use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use crate::core::transport::TransportData;
+use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 
 /// Live OpenAI Realtime WebSocket session.
 ///
@@ -61,7 +63,9 @@ impl RealtimeSender {
             }
             TransportData::Binary(data) => Message::Binary(data),
         };
-        self.writer_tx.send(message).await.map_err(|_| CoreError::Transport(crate::core::error::TransportError::ConnectionClosed))?;
+        self.writer_tx.send(message).await.map_err(|_| {
+            CoreError::Transport(crate::core::error::TransportError::ConnectionClosed)
+        })?;
         Ok(())
     }
 
@@ -267,7 +271,8 @@ impl ProviderSession for RealtimeSession {
             self.close().await?;
 
             // Reassemble pipelines for the caller.
-            let input_pipeline = input_task.await
+            let input_pipeline = input_task
+                .await
                 .map_err(|e| CoreError::Internal(format!("input task panicked: {}", e)))??;
 
             Ok(Pipelines {
@@ -287,7 +292,10 @@ impl Session for RealtimeSession {
             return Err(CoreError::Internal("session closed".to_string()));
         }
 
-        let encoder = self.encoder.as_mut().ok_or_else(|| CoreError::Internal("encoder taken".to_string()))?;
+        let encoder = self
+            .encoder
+            .as_mut()
+            .ok_or_else(|| CoreError::Internal("encoder taken".to_string()))?;
 
         let pcm = audio.to_pcm()?;
         let encoded = encoder.encode(&pcm)?;
@@ -308,8 +316,6 @@ impl Session for RealtimeSession {
             let event = self.protocol.decode(data.clone())?;
             if let Some(event) = self.map_event(event)? {
                 return Ok(event);
-            } else {
-                eprintln!("ERROR MAP EVENT: {:#?}", data);
             }
         }
     }
@@ -403,7 +409,12 @@ impl RealtimeSession {
             ProtocolEvent::InputAudioBufferSpeechStopped => Ok(Some(SessionEvent::RequestFinished)),
             ProtocolEvent::InputAudioBufferCommitted => Ok(None),
             ProtocolEvent::ResponseCreated => Ok(Some(SessionEvent::ResponseStarted)),
-            ProtocolEvent::Error { .. } => Ok(None),
+            ProtocolEvent::Error { error } => {
+                // An API error used to be dropped here, which made a failing session
+                // look like a silent one: report it like the translation backend does.
+                eprintln!("Error: {}", error);
+                Err(CoreError::Internal(error.summary()))
+            }
             ProtocolEvent::Unknown => Ok(None),
         }
     }

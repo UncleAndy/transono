@@ -1,5 +1,5 @@
-use std::sync::{Arc, Mutex};
 use crate::audio::PcmAudio;
+use std::sync::{Arc, Mutex};
 use symphonia::core::audio::AudioSpec;
 
 /// A pool for reusing `PcmAudio` buffers to avoid frequent allocations.

@@ -1,10 +1,10 @@
 //! Playback-side device abstraction ([`AudioOutput`]).
 
-use std::sync::Arc;
-use std::pin::Pin;
-use futures_util::Sink;
 use crate::audio::{Audio, AudioFormat, LatencyStats};
 use crate::core::error::{CoreError, Result};
+use futures_util::Sink;
+use std::pin::Pin;
+use std::sync::Arc;
 
 /// Owned, `Send` sink of audio chunks used by provider sessions and lines.
 pub type BoxSink<'a, T, E> = Pin<Box<dyn Sink<T, Error = E> + Send + 'a>>;

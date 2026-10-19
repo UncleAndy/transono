@@ -4,8 +4,8 @@
 //! HTTP specifics. Concrete carriers (e.g. [`super::websocket::WebSocketTransport`])
 //! implement this trait.
 
-use bytes::Bytes;
 use async_trait::async_trait;
+use bytes::Bytes;
 
 use crate::core::error::Result;
 
@@ -17,19 +17,14 @@ pub trait Transport: Send + Sync {
     /// # Errors
     ///
     /// Returns transport errors if the connection is closed or I/O fails.
-    async fn send(
-        &mut self,
-        data: TransportData,
-    ) -> Result<()>;
+    async fn send(&mut self, data: TransportData) -> Result<()>;
 
     /// Receive the next payload from the peer.
     ///
     /// # Errors
     ///
     /// Returns transport errors on disconnect or I/O failure.
-    async fn recv(
-        &mut self,
-    ) -> Result<TransportData>;
+    async fn recv(&mut self) -> Result<TransportData>;
 
     /// Close the transport cleanly.
     ///
@@ -103,7 +98,10 @@ impl AsRef<[u8]> for TransportData {
 /// # Errors
 ///
 /// Fails the serializer if the bytes are not valid UTF-8.
-pub fn serialize_bytes_as_str<S>(bytes: &Bytes, serializer: S) -> std::result::Result<S::Ok, S::Error>
+pub fn serialize_bytes_as_str<S>(
+    bytes: &Bytes,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error>
 where
     S: serde::Serializer,
 {

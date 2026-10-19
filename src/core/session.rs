@@ -18,10 +18,7 @@ pub trait Session: Send {
     /// # Errors
     ///
     /// Returns transport, protocol, or processing failures from the session.
-    async fn send_audio(
-        &mut self,
-        audio: Audio,
-    ) -> Result<()>;
+    async fn send_audio(&mut self, audio: Audio) -> Result<()>;
 
     /// Wait for the next session event.
     ///
@@ -29,16 +26,12 @@ pub trait Session: Send {
     ///
     /// Returns transport or protocol failures if the session cannot deliver
     /// the next event.
-    async fn next_event(
-        &mut self,
-    ) -> Result<SessionEvent>;
+    async fn next_event(&mut self) -> Result<SessionEvent>;
 
     /// Close the session and release remote resources.
     ///
     /// # Errors
     ///
     /// Returns transport failures if a clean close cannot be completed.
-    async fn close(
-        &mut self,
-    ) -> Result<()>;
+    async fn close(&mut self) -> Result<()>;
 }

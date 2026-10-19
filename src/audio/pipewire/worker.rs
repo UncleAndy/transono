@@ -1,19 +1,19 @@
-use std::cell::RefCell;
-use std::io::Cursor;
-use std::rc::Rc;
-use std::sync::{mpsc, Arc};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::thread::JoinHandle;
-use std::time::Duration;
 use pipewire::context::ContextRc;
 use pipewire::core::CoreRc;
-use pipewire::{keys, spa};
 use pipewire::loop_::Timeout;
 use pipewire::main_loop::MainLoopRc;
 use pipewire::properties::properties;
-use pipewire::spa::pod::{Pod, Value};
 use pipewire::spa::pod::serialize::PodSerializer;
+use pipewire::spa::pod::{Pod, Value};
 use pipewire::stream::{StreamFlags, StreamListener, StreamRc};
+use pipewire::{keys, spa};
+use std::cell::RefCell;
+use std::io::Cursor;
+use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::thread::JoinHandle;
+use std::time::Duration;
 
 use crate::audio::{AudioFormat, FrameConsumer, FrameId, FrameProducer};
 use crate::core::error::Result;
@@ -39,11 +39,8 @@ pub struct FrameReader {
 impl FrameReader {
     /// Fills the output buffer with samples from the frame consumer.
     pub fn fill(&mut self, output: &mut [f32]) {
-        self.consumer.fill_buffer(
-            &mut self.current,
-            &mut self.offset,
-            output,
-        );
+        self.consumer
+            .fill_buffer(&mut self.current, &mut self.offset, output);
     }
 }
 
@@ -186,9 +183,7 @@ impl PipeWireWorker {
 
             ctx._main_loop
                 .loop_()
-                .iterate(
-                    Timeout::Finite(Duration::from_millis(10))
-                );
+                .iterate(Timeout::Finite(Duration::from_millis(10)));
 
             if shutdown.load(Ordering::Acquire) {
                 break;
@@ -218,8 +213,7 @@ impl PipeWireWorker {
     pub fn drain(&self) -> Result<()> {
         let (tx, rx) = mpsc::channel();
 
-        let _ = self.command_tx
-            .send(WorkerCommand::Drain(tx));
+        let _ = self.command_tx.send(WorkerCommand::Drain(tx));
         let _ = rx.recv();
 
         Ok(())
@@ -227,37 +221,30 @@ impl PipeWireWorker {
 }
 
 impl PipeWireSession {
-    fn create_audio_params(
-        format: &AudioFormat,
-    ) -> Result<Vec<u8>> {
+    fn create_audio_params(format: &AudioFormat) -> Result<Vec<u8>> {
         let object = spa::pod::object!(
             spa::utils::SpaTypes::ObjectParamFormat,
             spa::param::ParamType::EnumFormat,
-
             spa::pod::property!(
                 spa::param::format::FormatProperties::MediaType,
                 Id,
                 spa::param::format::MediaType::Audio
             ),
-
             spa::pod::property!(
                 spa::param::format::FormatProperties::MediaSubtype,
                 Id,
                 spa::param::format::MediaSubtype::Raw
             ),
-
             spa::pod::property!(
                 spa::param::format::FormatProperties::AudioFormat,
                 Id,
                 spa::param::audio::AudioFormat::F32LE
             ),
-
             spa::pod::property!(
                 spa::param::format::FormatProperties::AudioRate,
                 Int,
                 format.sample_rate as i32
             ),
-
             spa::pod::property!(
                 spa::param::format::FormatProperties::AudioChannels,
                 Int,
@@ -265,10 +252,7 @@ impl PipeWireSession {
             ),
         );
 
-        let bytes = PodSerializer::serialize(
-            Cursor::new(Vec::new()),
-            &Value::Object(object),
-        )?
+        let bytes = PodSerializer::serialize(Cursor::new(Vec::new()), &Value::Object(object))?
             .0
             .into_inner();
 
@@ -300,51 +284,33 @@ impl PipeWireSession {
             *keys::NODE_DESCRIPTION  => config.node_name.clone(),
         };
 
-        let stream = StreamRc::new(
-            core.clone(),
-            &config.node_name,
-            properties,
-        )?;
+        let stream = StreamRc::new(core.clone(), &config.node_name, properties)?;
 
-        let frame_stride =
-            config.format.frame_size() as i32;
+        let frame_stride = config.format.frame_size() as i32;
 
-        let pending_drain: Rc<RefCell<Option<mpsc::Sender<()>>>> =
-            Rc::new(RefCell::new(None));
+        let pending_drain: Rc<RefCell<Option<mpsc::Sender<()>>>> = Rc::new(RefCell::new(None));
 
         let stream_listener = match config.endpoint {
             WorkerEndpoint::Output(consumer) => {
-                let pending_drain_cb =
-                    pending_drain.clone();
+                let pending_drain_cb = pending_drain.clone();
 
                 stream
-                    .add_local_listener_with_user_data(
-                        WorkerState::Output(
-                            OutputState {
-                                reader: FrameReader {
-                                    consumer,
-                                    current: None,
-                                    offset: 0,
-                                },
-                            }
-                        )
-                    )
+                    .add_local_listener_with_user_data(WorkerState::Output(OutputState {
+                        reader: FrameReader {
+                            consumer,
+                            current: None,
+                            offset: 0,
+                        },
+                    }))
                     .state_changed(|stream, _, old, new| {
-                        println!(
-                            "{}: {:?} -> {:?}",
-                            stream.name(),
-                            old,
-                            new
-                        );
+                        println!("{}: {:?} -> {:?}", stream.name(), old, new);
                     })
                     .process(move |stream, state| {
                         let WorkerState::Output(state) = state else {
                             return;
                         };
 
-                        let Some(mut buffer) =
-                            stream.dequeue_buffer()
-                        else {
+                        let Some(mut buffer) = stream.dequeue_buffer() else {
                             return;
                         };
 
@@ -364,8 +330,7 @@ impl PipeWireSession {
                             let samples: &mut [f32] = unsafe {
                                 std::slice::from_raw_parts_mut(
                                     bytes.as_mut_ptr() as *mut f32,
-                                    bytes.len()
-                                        / size_of::<f32>(),
+                                    bytes.len() / size_of::<f32>(),
                                 )
                             };
 
@@ -381,121 +346,90 @@ impl PipeWireSession {
                         *chunk.size_mut() = size as u32;
                     })
                     .drained(move |_, _| {
-                        if let Some(done) =
-                            pending_drain_cb.borrow_mut().take()
-                        {
+                        if let Some(done) = pending_drain_cb.borrow_mut().take() {
                             let _ = done.send(());
                         }
                     })
                     .register()?
             }
-            WorkerEndpoint::Input(producer) => {
-                stream
-                    .add_local_listener_with_user_data(
-                        WorkerState::Input(
-                            InputState {
-                                writer: FrameWriter {
-                                    producer,
-                                }
-                            }
-                        )
-                    )
-                    .state_changed(|stream, _, old, new| {
-                        println!(
-                            "{}: {:?} -> {:?}",
-                            stream.name(),
-                            old,
-                            new
-                        );
-                    })
-                    .process(move |stream, state| {
-                        let WorkerState::Input(state) = state else {
-                            return;
-                        };
+            WorkerEndpoint::Input(producer) => stream
+                .add_local_listener_with_user_data(WorkerState::Input(InputState {
+                    writer: FrameWriter { producer },
+                }))
+                .state_changed(|stream, _, old, new| {
+                    println!("{}: {:?} -> {:?}", stream.name(), old, new);
+                })
+                .process(move |stream, state| {
+                    let WorkerState::Input(state) = state else {
+                        return;
+                    };
 
-                        println!("INPUT CALLBACK RUNNING {:?}", stream.state());
+                    println!("INPUT CALLBACK RUNNING {:?}", stream.state());
 
-                        let Some(mut buffer) =
-                            stream.dequeue_buffer()
-                        else {
-                            return;
-                        };
+                    let Some(mut buffer) = stream.dequeue_buffer() else {
+                        return;
+                    };
 
-                        println!("Buffer requested: {:?}", buffer.requested());
+                    println!("Buffer requested: {:?}", buffer.requested());
 
-                        let datas = buffer.datas_mut();
+                    let datas = buffer.datas_mut();
 
-                        if datas.is_empty() {
-                            return;
-                        }
+                    if datas.is_empty() {
+                        return;
+                    }
 
-                        let data = &datas[0];
+                    let data = &datas[0];
 
-
-                        let _size = {
-                            let chunk = data.chunk();
-
-                            println!(
-                                "offset={} size={} stride={}",
-                                chunk.offset(),
-                                chunk.size(),
-                                chunk.stride(),
-                            );
-
-                            chunk.size() as usize
-                        };
-
+                    let _size = {
                         let chunk = data.chunk();
 
-                        let offset = chunk.offset() as usize;
-                        let size = chunk.size() as usize;
-
-                        let data = &mut datas[0];
-
-                        let Some(bytes) = data.data() else {
-                            return;
-                        };
-
-                        let bytes = &bytes[offset .. offset + size];
-
-                        let non_zero = bytes.iter().any(|b| *b != 0);
-
                         println!(
-                            "bytes={} non_zero={}",
-                            bytes.len(),
-                            non_zero
+                            "offset={} size={} stride={}",
+                            chunk.offset(),
+                            chunk.size(),
+                            chunk.stride(),
                         );
 
-                        let samples: &[f32] = unsafe {
-                            std::slice::from_raw_parts(
-                                bytes.as_ptr() as *const f32,
-                                size / size_of::<f32>(),
-                            )
-                        };
+                        chunk.size() as usize
+                    };
 
-                        let max = samples
-                            .iter()
-                            .fold(0.0f32, |m, x| m.max(x.abs()));
+                    let chunk = data.chunk();
 
-                        println!(
-                            "samples={} max={}",
-                            samples.len(),
-                            max
-                        );
+                    let offset = chunk.offset() as usize;
+                    let size = chunk.size() as usize;
 
-                        state.writer.write(samples);
-                    })
-                    .register()?
-            }
+                    let data = &mut datas[0];
+
+                    let Some(bytes) = data.data() else {
+                        return;
+                    };
+
+                    let bytes = &bytes[offset..offset + size];
+
+                    let non_zero = bytes.iter().any(|b| *b != 0);
+
+                    println!("bytes={} non_zero={}", bytes.len(), non_zero);
+
+                    let samples: &[f32] = unsafe {
+                        std::slice::from_raw_parts(
+                            bytes.as_ptr() as *const f32,
+                            size / size_of::<f32>(),
+                        )
+                    };
+
+                    let max = samples.iter().fold(0.0f32, |m, x| m.max(x.abs()));
+
+                    println!("samples={} max={}", samples.len(), max);
+
+                    state.writer.write(samples);
+                })
+                .register()?,
         };
 
         // bytes должны жить, пока существует Pod.
-        let pod_bytes =
-            Self::create_audio_params(&config.format)?;
+        let pod_bytes = Self::create_audio_params(&config.format)?;
 
-        let mut params = [
-            Pod::from_bytes(&pod_bytes).unwrap()
-        ];
+        let mut params = [Pod::from_bytes(&pod_bytes).unwrap()];
 
         stream.connect(
             direction,
@@ -527,7 +461,7 @@ impl PipeWireSession {
                 WorkerCommand::Drain(done) => {
                     if self.pending_drain.borrow().is_some() {
                         // Игнорируем повторный вызов
-                        continue
+                        continue;
                     }
                     *self.pending_drain.borrow_mut() = Some(done);
                     self._stream.flush(true)?;

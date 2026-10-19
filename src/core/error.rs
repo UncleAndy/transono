@@ -1,7 +1,7 @@
 //! Error types shared across core, audio, and providers.
 
-use thiserror::Error;
 use crate::audio::EncodedAudioFormat;
+use thiserror::Error;
 
 /// Result alias used by core and line APIs.
 pub type Result<T> = std::result::Result<T, CoreError>;
@@ -88,10 +88,7 @@ pub enum TransportError {
 
     /// WebSocket protocol or I/O failure.
     #[error(transparent)]
-    WebSocket(
-        #[from]
-        tokio_tungstenite::tungstenite::Error,
-    ),
+    WebSocket(#[from] tokio_tungstenite::tungstenite::Error),
 }
 
 /// Protocol encode/decode or HTTP construction failures.

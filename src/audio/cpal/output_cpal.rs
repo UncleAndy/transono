@@ -1,15 +1,15 @@
-use std::sync::Arc;
+use crate::audio::output::BoxSink;
+use crate::audio::{Audio, AudioFormat, AudioOutput, LatencyStats, sample_to_pcm_format};
+use crate::core::error::{CoreError, Result};
 use cpal::{
-    traits::{DeviceTrait, StreamTrait},
     BufferSize, Device, SampleFormat, Stream, StreamConfig,
+    traits::{DeviceTrait, StreamTrait},
 };
+use futures_util::SinkExt;
+use std::sync::Arc;
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::Sender;
 use tokio_util::sync::PollSender;
-use futures_util::SinkExt;
-use crate::audio::output::BoxSink;
-use crate::audio::{sample_to_pcm_format, Audio, AudioFormat, AudioOutput, LatencyStats};
-use crate::core::error::{CoreError, Result};
 
 /// Audio output implementation using the CPAL library.
 pub struct AudioOutputCpal {
@@ -35,47 +35,21 @@ impl Drop for AudioOutputCpal {
 
 impl AudioOutputCpal {
     /// Creates a new CPAL audio output for the specified device.
-    pub fn new(
-        device: Device,
-        stats: Arc<LatencyStats>,
-    ) -> Result<Self> {
+    pub fn new(device: Device, stats: Arc<LatencyStats>) -> Result<Self> {
         let (config, sample_format) = select_config_with_fallback(&device)?;
 
         let (tx, rx) = mpsc::channel(256);
 
         let stream = match sample_format {
-            SampleFormat::F32 => {
-                Self::build_stream::<f32>(
-                    &device,
-                    &config,
-                    rx,
-                    stats.clone(),
-                )?
-            }
+            SampleFormat::F32 => Self::build_stream::<f32>(&device, &config, rx, stats.clone())?,
 
-            SampleFormat::I16 => {
-                Self::build_stream::<i16>(
-                    &device,
-                    &config,
-                    rx,
-                    stats.clone(),
-                )?
-            }
+            SampleFormat::I16 => Self::build_stream::<i16>(&device, &config, rx, stats.clone())?,
 
-            SampleFormat::U16 => {
-                Self::build_stream::<u16>(
-                    &device,
-                    &config,
-                    rx,
-                    stats.clone(),
-                )?
-            }
+            SampleFormat::U16 => Self::build_stream::<u16>(&device, &config, rx, stats.clone())?,
 
             _ => {
-                return Err(CoreError::Internal(
-                "Unsupported sample format".to_string()
-            ));
-        }
+                return Err(CoreError::Internal("Unsupported sample format".to_string()));
+            }
         };
 
         Ok(Self {
@@ -98,10 +72,7 @@ impl AudioOutputCpal {
         stats: Arc<LatencyStats>,
     ) -> Result<Stream>
     where
-        T: cpal::SizedSample
-        + symphonia::core::audio::conv::ConvertibleSample
-        + Send
-        + 'static,
+        T: cpal::SizedSample + symphonia::core::audio::conv::ConvertibleSample + Send + 'static,
     {
         let mut state = OutputStateCpal {
             current: None,
@@ -109,64 +80,55 @@ impl AudioOutputCpal {
             offset: 0,
         };
 
-        let stream = device.build_output_stream::<T, _, _>(
-            *config,
-            move |output: &mut [T], _| {
-                output.fill(T::EQUILIBRIUM);
+        let stream = device
+            .build_output_stream::<T, _, _>(
+                *config,
+                move |output: &mut [T], _| {
+                    output.fill(T::EQUILIBRIUM);
 
-                let mut output_offset = 0;
+                    let mut output_offset = 0;
 
-                while output_offset < output.len() {
-                    // Если текущий пакет закончился — взять следующий.
-                    if state.current.is_none() {
-                        state.current = receiver.try_recv().ok();
+                    while output_offset < output.len() {
+                        // Если текущий пакет закончился — взять следующий.
+                        if state.current.is_none() {
+                            state.current = receiver.try_recv().ok();
 
-                        let Some(audio) = &state.current else {
-                            stats.inc_dropped_output();
-                            break;
-                        };
+                            let Some(audio) = &state.current else {
+                                stats.inc_dropped_output();
+                                break;
+                            };
 
-                        state.current_samples.clear();
+                            state.current_samples.clear();
 
-                        audio
-                            .buffer()
-                            .copy_to_vec_interleaved(
-                                &mut state.current_samples,
-                            );
+                            audio
+                                .buffer()
+                                .copy_to_vec_interleaved(&mut state.current_samples);
 
-                        state.offset = 0;
+                            state.offset = 0;
+                        }
+
+                        let remain = &state.current_samples[state.offset..];
+
+                        let count = remain.len().min(output.len() - output_offset);
+
+                        output[output_offset..output_offset + count]
+                            .copy_from_slice(&remain[..count]);
+
+                        output_offset += count;
+                        state.offset += count;
+
+                        if state.offset >= state.current_samples.len() {
+                            state.current = None;
+                            state.current_samples.clear();
+                            state.offset = 0;
+                        }
                     }
-
-                    let remain =
-                        &state.current_samples[state.offset..];
-
-                    let count = remain
-                        .len()
-                        .min(output.len() - output_offset);
-
-                    output[
-                        output_offset..
-                            output_offset + count
-                        ]
-                        .copy_from_slice(
-                            &remain[..count],
-                        );
-
-                    output_offset += count;
-                    state.offset += count;
-
-                    if state.offset >= state.current_samples.len() {
-                        state.current = None;
-                        state.current_samples.clear();
-                        state.offset = 0;
-                    }
-                }
-            },
-            move |err| {
-                eprintln!("playback: {err}");
-            },
-            None,
-        )
+                },
+                move |err| {
+                    eprintln!("playback: {err}");
+                },
+                None,
+            )
             .map_err(|e| CoreError::Cpal(e.to_string()))?;
 
         Ok(stream)
@@ -177,22 +139,27 @@ impl AudioOutput for AudioOutputCpal {
     #[inline]
     fn sink(&mut self) -> Result<BoxSink<'static, Audio, CoreError>> {
         let Some(sender) = self.sender.clone() else {
-            return Err(CoreError::Internal("sender absent".to_string()))
+            return Err(CoreError::Internal("sender absent".to_string()));
         };
 
-        Ok(Box::pin(PollSender::new(sender)
-            .sink_map_err(|_| CoreError::Transport(crate::core::error::TransportError::ConnectionClosed))))
+        Ok(Box::pin(PollSender::new(sender).sink_map_err(|_| {
+            CoreError::Transport(crate::core::error::TransportError::ConnectionClosed)
+        })))
     }
 
     #[inline]
     fn start(&mut self) -> Result<()> {
-        self.stream.play().map_err(|e| CoreError::Cpal(e.to_string()))?;
+        self.stream
+            .play()
+            .map_err(|e| CoreError::Cpal(e.to_string()))?;
         Ok(())
     }
- 
+
     #[inline]
     fn stop(&mut self) -> Result<()> {
-        self.stream.pause().map_err(|e| CoreError::Cpal(e.to_string()))?;
+        self.stream
+            .pause()
+            .map_err(|e| CoreError::Cpal(e.to_string()))?;
         Ok(())
     }
 
@@ -212,9 +179,7 @@ fn build_fixed_config(sample_rate: u32, channels: u16) -> StreamConfig {
     StreamConfig {
         channels,
         sample_rate,
-        buffer_size: BufferSize::Fixed(
-            crate::audio::latency_config::latency_frames(sample_rate),
-        ),
+        buffer_size: BufferSize::Fixed(crate::audio::latency_config::latency_frames(sample_rate)),
     }
 }
 
@@ -229,7 +194,9 @@ fn resolve_buffer_size(fixed_accepted: bool, sample_rate: u32) -> BufferSize {
 }
 
 fn select_config(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
-    let cfg = device.default_output_config().map_err(|e| CoreError::Cpal(e.to_string()))?;
+    let cfg = device
+        .default_output_config()
+        .map_err(|e| CoreError::Cpal(e.to_string()))?;
 
     let config = build_fixed_config(cfg.sample_rate(), cfg.channels());
 
@@ -239,7 +206,9 @@ fn select_config(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
 /// Выбирает конфиг устройства, пробуя фиксированный буфер для низкой задержки
 /// и откатываясь на дефолт, если устройство/хост его не принимает.
 fn select_config_with_fallback(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
-    let cfg = device.default_output_config().map_err(|e| CoreError::Cpal(e.to_string()))?;
+    let cfg = device
+        .default_output_config()
+        .map_err(|e| CoreError::Cpal(e.to_string()))?;
     let sample_rate = cfg.sample_rate();
 
     let (mut config, sample_format) = select_config(device)?;
@@ -300,6 +269,9 @@ mod tests {
         assert!(matches!(bs, BufferSize::Default));
 
         // И в другой частоте — дефолт без привязки к latency_frames.
-        assert!(matches!(resolve_buffer_size(false, 16000), BufferSize::Default));
+        assert!(matches!(
+            resolve_buffer_size(false, 16000),
+            BufferSize::Default
+        ));
     }
 }

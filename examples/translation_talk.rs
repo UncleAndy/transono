@@ -1,11 +1,13 @@
 use anyhow::Result;
+use cpal::traits::DeviceTrait;
 use std::sync::Arc;
 use tokio::signal;
-use cpal::traits::DeviceTrait;
 
 use transono::audio::{AudioDevicesCpal, AudioInputCpal, AudioOutputCpal, LatencyStats};
-use transono::providers::openai::translation::{OpenAITranslationConfig, OpenAITranslationProvider};
 use transono::line::TranslationLine;
+use transono::providers::openai::translation::{
+    OpenAITranslationConfig, OpenAITranslationProvider,
+};
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -25,13 +27,17 @@ async fn main() -> Result<()> {
     println!();
 
     println!("Input device : {}", capture.description()?);
-    println!("Input format: {:?}", capture.default_input_config()?.sample_format());
+    println!(
+        "Input format: {:?}",
+        capture.default_input_config()?.sample_format()
+    );
     println!("Output device: {}", playback.description()?);
-    println!("Output format: {:?}", playback.default_output_config()?.sample_format());
+    println!(
+        "Output format: {:?}",
+        playback.default_output_config()?.sample_format()
+    );
 
-    let config = OpenAITranslationConfig::from_env()?
-        .with_lang("en")
-        .clone();
+    let config = OpenAITranslationConfig::from_env()?.with_lang("en").clone();
 
     let remote = config.audio_format();
 
@@ -61,13 +67,7 @@ async fn main() -> Result<()> {
     let output = AudioOutputCpal::new(playback, stats.clone())?;
 
     // TranslationLine
-    let mut line =
-        TranslationLine::new(
-            provider,
-            Box::new(input),
-            Box::new(output),
-            stats,
-        ).await?;
+    let mut line = TranslationLine::new(provider, Box::new(input), Box::new(output), stats).await?;
 
     // TranslationLine automatically configures converters and resamplers
     // based on hardware and provider formats.
@@ -105,8 +105,10 @@ fn print_latency_stats(snapshot: transono::audio::LatencySnapshot) {
     print_metric("Output Pipeline", snapshot.output_pipeline);
     print_metric("Output Total   ", snapshot.output_total);
     println!("---------------------------------------------------------------");
-    println!("Dropped: Input: {}, Network: {}, Output: {}", 
-             snapshot.dropped_input, snapshot.dropped_network, snapshot.dropped_output);
+    println!(
+        "Dropped: Input: {}, Network: {}, Output: {}",
+        snapshot.dropped_input, snapshot.dropped_network, snapshot.dropped_output
+    );
     println!("---------------------------------------------------------------");
 }
 

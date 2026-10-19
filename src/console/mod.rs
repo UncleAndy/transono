@@ -163,7 +163,7 @@ impl ConsoleApp {
         back_mixer: Arc<AudioMixer>,
         back_translate_ch: usize,
         back_original_ch: usize,
-        ) -> Self {
+    ) -> Self {
         Self {
             direct_rx,
             back_rx,
@@ -225,20 +225,40 @@ impl ConsoleApp {
                         // Direct (RU->EN, left panel): 'z' = Mix, 'x' = Original
                         KeyCode::Char('z') => {
                             self.direct_mode = AudioMode::Mix;
-                            self.apply_mode(&self.direct_mixer, self.direct_translate_ch, self.direct_original_ch, self.direct_mode);
+                            self.apply_mode(
+                                &self.direct_mixer,
+                                self.direct_translate_ch,
+                                self.direct_original_ch,
+                                self.direct_mode,
+                            );
                         }
                         KeyCode::Char('x') => {
                             self.direct_mode = AudioMode::Original;
-                            self.apply_mode(&self.direct_mixer, self.direct_translate_ch, self.direct_original_ch, self.direct_mode);
+                            self.apply_mode(
+                                &self.direct_mixer,
+                                self.direct_translate_ch,
+                                self.direct_original_ch,
+                                self.direct_mode,
+                            );
                         }
                         // Back (EN->RU, right panel): ',' = Mix, '.' = Original
                         KeyCode::Char(',') => {
                             self.back_mode = AudioMode::Mix;
-                            self.apply_mode(&self.back_mixer, self.back_translate_ch, self.back_original_ch, self.back_mode);
+                            self.apply_mode(
+                                &self.back_mixer,
+                                self.back_translate_ch,
+                                self.back_original_ch,
+                                self.back_mode,
+                            );
                         }
                         KeyCode::Char('.') => {
                             self.back_mode = AudioMode::Original;
-                            self.apply_mode(&self.back_mixer, self.back_translate_ch, self.back_original_ch, self.back_mode);
+                            self.apply_mode(
+                                &self.back_mixer,
+                                self.back_translate_ch,
+                                self.back_original_ch,
+                                self.back_mode,
+                            );
                         }
                         _ => {}
                     }
@@ -296,7 +316,13 @@ impl ConsoleApp {
     /// Применяет выбранный режим к микшеру: переключает веса перевода и оригинала.
     /// Mode A (Mix):      перевод 1.0, оригинал 0.5
     /// Mode B (Original): перевод 0.0, оригинал 1.0  (только исходный звук на полной громкости)
-    fn apply_mode(&self, mixer: &Arc<AudioMixer>, translate_ch: usize, original_ch: usize, mode: AudioMode) {
+    fn apply_mode(
+        &self,
+        mixer: &Arc<AudioMixer>,
+        translate_ch: usize,
+        original_ch: usize,
+        mode: AudioMode,
+    ) {
         let (translate_w, original_w) = match mode {
             AudioMode::Mix => (1.0, 0.5),
             AudioMode::Original => (0.0, 1.0),
@@ -349,7 +375,10 @@ impl ConsoleApp {
         let direct_input_para = Paragraph::new(self.direct_input_text.as_str())
             .block(direct_input_block)
             .wrap(Wrap { trim: false })
-            .scroll((calculate_scroll(&self.direct_input_text, input_chunks[0]), 0));
+            .scroll((
+                calculate_scroll(&self.direct_input_text, input_chunks[0]),
+                0,
+            ));
         f.render_widget(direct_input_para, input_chunks[0]);
 
         let back_input_block = Block::default().borders(Borders::ALL).title(" EN Input ");
@@ -592,40 +621,40 @@ mod tests {
     fn test_calculate_scroll() {
         // Area 10x5, inner 8x3
         let area = Rect::new(0, 0, 10, 5);
-        
+
         // No text
         assert_eq!(calculate_scroll("", area), 0);
-        
+
         // Single short line
         assert_eq!(calculate_scroll("hello", area), 0);
-        
+
         // Multiple short lines, no scroll
         assert_eq!(calculate_scroll("l1\nl2\nl3", area), 0);
-        
+
         // Multiple short lines, scroll 1
         assert_eq!(calculate_scroll("l1\nl2\nl3\nl4", area), 1);
-        
+
         // Long line, wraps once (8 chars inner width)
         // "12345678" -> 1 line
         // "123456789" -> 2 lines
         assert_eq!(calculate_scroll("123456789", area), 0); // 2 visual lines < 3 height
-        
+
         // Long line, wraps multiple times
         // "12345678" (1) + "12345678" (2) + "12345678" (3) + "1" (4) = 4 visual lines
         assert_eq!(calculate_scroll("1234567812345678123456781", area), 1);
-        
+
         // Mix of newlines and wrapping
         // "l1" (1)
         // "123456789" (2, 3)
         // "l3" (4)
         // Total 4 -> scroll 1
         assert_eq!(calculate_scroll("l1\n123456789\nl3", area), 1);
-        
+
         // Ends with newline
         // "l1" (1)
         // "" (2)
         assert_eq!(calculate_scroll("l1\n", area), 0);
-        
+
         // "l1\nl2\nl3\n" -> 4 lines -> scroll 1
         assert_eq!(calculate_scroll("l1\nl2\nl3\n", area), 1);
 
@@ -636,7 +665,7 @@ mod tests {
         // "ccccc " (6 chars)
         // Total 3 lines, each containing one word because 6+6=12 > 8.
         assert_eq!(calculate_scroll("aaaaa bbbbb ccccc", area), 0); // 3 lines fits in 3 height
-        
+
         // Add one more word to trigger scroll
         // "aaaaa bbbbb ccccc ddddd", area), 1); // 4 lines -> scroll 1
         assert_eq!(calculate_scroll("aaaaa bbbbb ccccc ddddd", area), 1);
@@ -647,7 +676,7 @@ mod tests {
         assert_eq!(dbfs_to_ratio(SIGNAL_FLOOR_DBFS), 0.0);
         assert_eq!(dbfs_to_ratio(f32::NEG_INFINITY), 0.0);
         assert_eq!(dbfs_to_ratio(0.0), 1.0);
-        
+
         // This is where it fails currently (returns > 1.0)
         assert!(dbfs_to_ratio(6.0) <= 1.0);
     }

@@ -1,12 +1,12 @@
-use std::sync::Arc;
-use std::task::Poll;
 use futures_util::StreamExt;
 use futures_util::stream::BoxStream;
-use symphonia::core::audio::{AudioMut, AudioBuffer as SymphoniaBuffer};
+use std::sync::Arc;
+use std::task::Poll;
+use symphonia::core::audio::{AudioBuffer as SymphoniaBuffer, AudioMut};
 
 use crate::audio::{
-    Audio, AudioBuffer, AudioFormat, AudioInput, FrameConsumer, LatencyStats, PipeWireWorker,
-    IntoGenericBuffer,
+    Audio, AudioBuffer, AudioFormat, AudioInput, FrameConsumer, IntoGenericBuffer, LatencyStats,
+    PipeWireWorker,
 };
 use crate::core::error::{CoreError, Result};
 
@@ -38,9 +38,10 @@ impl PipeWireInput {
 
 impl AudioInput for PipeWireInput {
     fn stream(&mut self) -> Result<BoxStream<'static, Audio>> {
-        let mut consumer = self.consumer.take().ok_or_else(|| {
-            CoreError::Internal("stream() already called".into())
-        })?;
+        let mut consumer = self
+            .consumer
+            .take()
+            .ok_or_else(|| CoreError::Internal("stream() already called".into()))?;
 
         let format = self.format;
 

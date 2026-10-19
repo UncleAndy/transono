@@ -1,8 +1,8 @@
 //! Client command types for the OpenAI Realtime WebSocket API.
 
-use serde::{*};
-use bytes::Bytes;
 use crate::core::transport::serialize_bytes_as_str;
+use bytes::Bytes;
+use serde::*;
 
 use crate::providers::openai::realtime::protocol::SessionConfig;
 
@@ -39,9 +39,7 @@ pub struct SessionUpdateEvent {
 
 impl SessionUpdateEvent {
     /// Build a [`ProtocolCommand::SessionUpdate`] with the given session config.
-    pub fn new(
-        session: SessionConfig,
-    ) -> ProtocolCommand {
+    pub fn new(session: SessionConfig) -> ProtocolCommand {
         ProtocolCommand::SessionUpdate(SessionUpdateEvent {
             event_type: "session.update",
             session,
@@ -63,15 +61,11 @@ pub struct InputAudioBufferAppend {
 
 impl InputAudioBufferAppend {
     /// Build a [`ProtocolCommand::InputAudioBufferAppend`] from raw audio bytes.
-    pub fn new(
-        audio: impl Into<Bytes>,
-    ) -> ProtocolCommand {
-        ProtocolCommand::InputAudioBufferAppend(
-            Self {
-                event_type: "input_audio_buffer.append",
-                audio: audio.into(),
-            },
-        )
+    pub fn new(audio: impl Into<Bytes>) -> ProtocolCommand {
+        ProtocolCommand::InputAudioBufferAppend(Self {
+            event_type: "input_audio_buffer.append",
+            audio: audio.into(),
+        })
     }
 }
 
@@ -86,11 +80,9 @@ pub struct InputAudioBufferCommit {
 impl InputAudioBufferCommit {
     /// Build a [`ProtocolCommand::InputAudioBufferCommit`].
     pub fn new() -> ProtocolCommand {
-        ProtocolCommand::InputAudioBufferCommit(
-            Self {
-                event_type: "input_audio_buffer.commit",
-            },
-        )
+        ProtocolCommand::InputAudioBufferCommit(Self {
+            event_type: "input_audio_buffer.commit",
+        })
     }
 }
 
@@ -105,11 +97,9 @@ pub struct ResponseCreate {
 impl ResponseCreate {
     /// Build a [`ProtocolCommand::ResponseCreate`].
     pub fn new() -> ProtocolCommand {
-        ProtocolCommand::ResponseCreate(
-            Self {
-                event_type: "response.create",
-            },
-        )
+        ProtocolCommand::ResponseCreate(Self {
+            event_type: "response.create",
+        })
     }
 }
 
@@ -124,10 +114,8 @@ pub struct ResponseCancel {
 impl ResponseCancel {
     /// Build a [`ProtocolCommand::ResponseCancel`].
     pub fn new() -> ProtocolCommand {
-        ProtocolCommand::ResponseCancel(
-            Self {
-                event_type: "response.cancel",
-            },
-        )
+        ProtocolCommand::ResponseCancel(Self {
+            event_type: "response.cancel",
+        })
     }
 }

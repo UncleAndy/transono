@@ -3,15 +3,15 @@
 //! [`Provider`] is independent of any concrete transport or wire format;
 //! implementations choose how to reach the remote backend.
 
+use crate::audio::output::BoxSink;
+use crate::audio::{Audio, EncodedAudioFormat, Pipelines};
+use crate::core::error::{CoreError, Result};
+use crate::core::session_event::SessionEvent;
 use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
-use tokio::sync::mpsc;
-use futures_util::stream::BoxStream;
-use crate::audio::output::BoxSink;
-use crate::audio::{Audio, Pipelines, EncodedAudioFormat};
-use crate::core::error::{Result, CoreError};
-use crate::core::session_event::SessionEvent;
 
 /// Running provider session that consumes capture and drives playback.
 ///

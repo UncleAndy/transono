@@ -1,11 +1,11 @@
-use tokio_util::sync::CancellationToken;
-use futures_util::StreamExt;
+use crate::audio::rtrb_chan::RtrbProducer;
 use crate::audio::{AudioFormat, AudioInput};
 use crate::runtime::AudioLink;
 use crate::runtime::receiver_port::ReceiverPort;
-use crate::runtime::sender_port::SenderPort;
 use crate::runtime::rtrb_ports::RtrbReceiverPort;
-use crate::audio::rtrb_chan::RtrbProducer;
+use crate::runtime::sender_port::SenderPort;
+use futures_util::StreamExt;
+use tokio_util::sync::CancellationToken;
 
 #[allow(unused)]
 /// A component for splitting one audio stream into multiple outputs.
@@ -159,7 +159,10 @@ mod tests {
     fn make_audio(format: &AudioFormat, samples: Vec<f32>) -> Audio {
         let frames = samples.len() / format.channels as usize;
         let mut pcm = PcmAudio::new(
-            AudioSpec::new(format.sample_rate, symphonia::core::audio::Channels::Discrete(format.channels)),
+            AudioSpec::new(
+                format.sample_rate,
+                symphonia::core::audio::Channels::Discrete(format.channels),
+            ),
             frames,
         );
         pcm.data = samples;
@@ -188,7 +191,10 @@ mod tests {
             }
         }
         let pcm = PcmAudio::new(
-            AudioSpec::new(format.sample_rate, symphonia::core::audio::Channels::Discrete(format.channels)),
+            AudioSpec::new(
+                format.sample_rate,
+                symphonia::core::audio::Channels::Discrete(format.channels),
+            ),
             frames,
         );
         let _ = pcm; // pcm.data is private; build via make_audio instead
@@ -199,8 +205,10 @@ mod tests {
         let mut stream1 = out1.stream().unwrap();
         let mut stream2 = out2.stream().unwrap();
 
-        let received1 = tokio::time::timeout(std::time::Duration::from_secs(1), stream1.next()).await;
-        let received2 = tokio::time::timeout(std::time::Duration::from_secs(1), stream2.next()).await;
+        let received1 =
+            tokio::time::timeout(std::time::Duration::from_secs(1), stream1.next()).await;
+        let received2 =
+            tokio::time::timeout(std::time::Duration::from_secs(1), stream2.next()).await;
 
         assert!(received1.is_ok());
         assert!(received2.is_ok());
@@ -212,7 +220,10 @@ mod tests {
         let p2 = a2.to_pcm().unwrap();
         assert_eq!(p1.data.len(), data.len(), "splitter changed frame size");
         for (x, y) in p1.data.iter().zip(p2.data.iter()) {
-            assert!((x - y).abs() < 1e-6, "splitter outputs diverged: {x} vs {y}");
+            assert!(
+                (x - y).abs() < 1e-6,
+                "splitter outputs diverged: {x} vs {y}"
+            );
         }
         // And must match what we sent.
         for (x, y) in p1.data.iter().zip(data.iter()) {

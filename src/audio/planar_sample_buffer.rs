@@ -9,9 +9,7 @@ impl<T: Copy> PlanarSampleBuffer<T> {
     /// Creates a new planar sample buffer with the specified number of channels.
     pub fn new(channels: usize) -> Self {
         Self {
-            channels: (0..channels)
-                .map(|_| SampleBuffer::new())
-                .collect(),
+            channels: (0..channels).map(|_| SampleBuffer::new()).collect(),
         }
     }
 
@@ -24,9 +22,7 @@ impl<T: Copy> PlanarSampleBuffer<T> {
     /// Returns the number of available frames.
     #[inline(always)]
     pub fn available(&self) -> usize {
-        self.channels
-            .first()
-            .map_or(0, SampleBuffer::available)
+        self.channels.first().map_or(0, SampleBuffer::available)
     }
 
     /// Returns true if the buffer is empty.
@@ -45,11 +41,7 @@ impl<T: Copy> PlanarSampleBuffer<T> {
 
     /// Pushes multiple channels of planar audio into the buffer.
     pub fn push(&mut self, input: &[&[T]]) {
-        assert_eq!(
-            input.len(),
-            self.channels.len(),
-            "channel count mismatch",
-        );
+        assert_eq!(input.len(), self.channels.len(), "channel count mismatch",);
 
         if input.is_empty() {
             return;
@@ -68,24 +60,14 @@ impl<T: Copy> PlanarSampleBuffer<T> {
     }
 
     /// Pushes a single channel of audio into the buffer.
-    pub fn push_channel(
-        &mut self,
-        channel: usize,
-        input: &[T],
-    ) {
+    pub fn push_channel(&mut self, channel: usize, input: &[T]) {
         self.channels[channel].push(input);
     }
 
     /// Reads a slice of samples for a specific channel.
     #[inline(always)]
-    pub fn read_channel(
-        &self,
-        channel: usize,
-        frames: usize,
-    ) -> Option<&[T]> {
-        self.channels
-            .get(channel)?
-            .read(frames)
+    pub fn read_channel(&self, channel: usize, frames: usize) -> Option<&[T]> {
+        self.channels.get(channel)?.read(frames)
     }
 
     /// Consumes the specified number of frames from all channels.
@@ -103,8 +85,7 @@ impl<T: Copy> PlanarSampleBuffer<T> {
 
         match channels.cmp(&self.channels.len()) {
             std::cmp::Ordering::Greater => {
-                self.channels
-                    .resize_with(channels, SampleBuffer::new);
+                self.channels.resize_with(channels, SampleBuffer::new);
             }
             std::cmp::Ordering::Less => {
                 self.channels.truncate(channels);

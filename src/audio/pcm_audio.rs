@@ -78,21 +78,12 @@ impl PcmAudio {
     }
 
     /// Sets the channel layout.
-    pub(crate) fn set_channel_layout(
-        &mut self,
-        layout: Channels,
-    ) {
+    pub(crate) fn set_channel_layout(&mut self, layout: Channels) {
         self.set_channels(layout)
     }
 
-    fn set_channels(
-        &mut self,
-        layout: Channels,
-    ) {
-        self.spec = AudioSpec::new(
-            self.spec.rate(),
-            layout,
-        );
+    fn set_channels(&mut self, layout: Channels) {
+        self.spec = AudioSpec::new(self.spec.rate(), layout);
     }
 
     /// Resizes the buffer to a new frame and channel count.
@@ -116,7 +107,8 @@ impl PcmAudio {
                     for i in (1..channels).rev() {
                         let old_start = i * old_frames;
                         let new_start = i * frames;
-                        self.data.copy_within(old_start..old_start + old_frames, new_start);
+                        self.data
+                            .copy_within(old_start..old_start + old_frames, new_start);
                         // Zero out old space (optional, as it will be overwritten by the next channel)
                         self.data[old_start..new_start].fill(0.0);
                     }
@@ -127,7 +119,8 @@ impl PcmAudio {
                     for i in 1..channels {
                         let old_start = i * old_frames;
                         let new_start = i * frames;
-                        self.data.copy_within(old_start..old_start + frames, new_start);
+                        self.data
+                            .copy_within(old_start..old_start + frames, new_start);
                     }
                 }
                 self.data.resize(frames * channels, 0.0);
@@ -154,21 +147,24 @@ mod tests {
 
     #[test]
     fn test_pcm_audio_resize_stereo_shrink() {
-        let spec = AudioSpec::new(44100, Channels::Positioned(Position::FRONT_LEFT | Position::FRONT_RIGHT));
+        let spec = AudioSpec::new(
+            44100,
+            Channels::Positioned(Position::FRONT_LEFT | Position::FRONT_RIGHT),
+        );
         let mut pcm = PcmAudio::new(spec, 100);
-        
+
         // Заполним данными
         for i in 0..100 {
-            pcm.data[i] = 1.0;     // Left
+            pcm.data[i] = 1.0; // Left
             pcm.data[100 + i] = 2.0; // Right
         }
-        
+
         // Уменьшаем до 50 фреймов
         pcm.resize(50, 2);
-        
+
         assert_eq!(pcm.frames(), 50);
         assert_eq!(pcm.data.len(), 100);
-        
+
         for i in 0..50 {
             assert_eq!(pcm.data[i], 1.0, "Left channel at {}", i);
             assert_eq!(pcm.data[50 + i], 2.0, "Right channel at {}", i);
@@ -177,21 +173,24 @@ mod tests {
 
     #[test]
     fn test_pcm_audio_resize_stereo_grow() {
-        let spec = AudioSpec::new(44100, Channels::Positioned(Position::FRONT_LEFT | Position::FRONT_RIGHT));
+        let spec = AudioSpec::new(
+            44100,
+            Channels::Positioned(Position::FRONT_LEFT | Position::FRONT_RIGHT),
+        );
         let mut pcm = PcmAudio::new(spec, 50);
-        
+
         // Заполним данными
         for i in 0..50 {
             pcm.data[i] = 1.0;
             pcm.data[50 + i] = 2.0;
         }
-        
+
         // Увеличиваем до 100 фреймов
         pcm.resize(100, 2);
-        
+
         assert_eq!(pcm.frames(), 100);
         assert_eq!(pcm.data.len(), 200);
-        
+
         for i in 0..50 {
             assert_eq!(pcm.data[i], 1.0);
             assert_eq!(pcm.data[100 + i], 2.0);

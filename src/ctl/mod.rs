@@ -10,10 +10,10 @@ use crate::ctl::windows::WindowsBackend;
 #[cfg(target_os = "macos")]
 use crate::ctl::macos::MacosBackend;
 
-/// CLI commands for device management.
-pub mod commands;
 /// Generic backend traits and types.
 pub mod backend;
+/// CLI commands for device management.
+pub mod commands;
 
 #[cfg(target_os = "linux")]
 /// Linux-specific PipeWire backend.

@@ -19,17 +19,17 @@
 
 /// Audio processing, devices, and formats.
 pub mod audio;
-/// Core protocol and session abstractions.
-pub mod core;
-/// Concrete AI provider implementations.
-pub mod providers;
-/// Internal testing utilities.
-pub mod testing;
-/// Audio graph and routing runtime.
-pub mod runtime;
 /// Console interface and logging.
 pub mod console;
+/// Core protocol and session abstractions.
+pub mod core;
 /// OS virtual audio device management.
 pub mod ctl;
 /// Translation line management.
 pub mod line;
+/// Concrete AI provider implementations.
+pub mod providers;
+/// Audio graph and routing runtime.
+pub mod runtime;
+/// Internal testing utilities.
+pub mod testing;

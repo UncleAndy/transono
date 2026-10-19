@@ -1,12 +1,12 @@
-use tokio::sync::mpsc;
-use tokio_util::sync::CancellationToken;
-use tokio::task::JoinHandle;
 use futures_util::{SinkExt, StreamExt};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 use crate::audio::{AudioFormat, AudioInput, AudioOutput};
 use crate::runtime::receiver_port::ReceiverPort;
+use crate::runtime::rtrb_ports::{RtrbReceiverPort, RtrbSenderPort, new_rtrb_ports};
 use crate::runtime::sender_port::SenderPort;
-use crate::runtime::rtrb_ports::{new_rtrb_ports, RtrbReceiverPort, RtrbSenderPort};
 
 /// A utility for linking audio graph components.
 ///
@@ -93,7 +93,10 @@ impl AudioLink {
     ///
     /// Returns an `(RtrbSenderPort, RtrbReceiverPort)` pair built on a lock-free
     /// SPSC ring instead of `tokio::sync::mpsc`. Use with [`AudioLink::new_link_rtrb`].
-    pub fn new_ports_rtrb(format: AudioFormat, capacity: usize) -> (RtrbSenderPort, RtrbReceiverPort) {
+    pub fn new_ports_rtrb(
+        format: AudioFormat,
+        capacity: usize,
+    ) -> (RtrbSenderPort, RtrbReceiverPort) {
         new_rtrb_ports(format, capacity)
     }
 
@@ -198,19 +201,10 @@ mod tests {
         let (tx_port, rx_port) = AudioLink::new_ports_rtrb(format.clone(), 10);
 
         let (feed_tx, feed_rx) = AudioLink::new_ports(format.clone(), 4);
-        let _feed_link = AudioLink::new_link(
-            format.clone(),
-            4,
-            Box::new(rx_port),
-            Box::new(feed_tx),
-        );
+        let _feed_link =
+            AudioLink::new_link(format.clone(), 4, Box::new(rx_port), Box::new(feed_tx));
 
-        let link = AudioLink::new_link_rtrb(
-            format,
-            10,
-            Box::new(feed_rx),
-            Box::new(tx_port),
-        );
+        let link = AudioLink::new_link_rtrb(format, 10, Box::new(feed_rx), Box::new(tx_port));
         link.stop();
     }
 }

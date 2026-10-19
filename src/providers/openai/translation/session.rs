@@ -2,13 +2,15 @@
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
-use futures_util::{StreamExt, SinkExt};
+use futures_util::{SinkExt, StreamExt};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 use crate::audio::output::BoxSink;
-use crate::audio::{Audio, AudioCodecs, AudioDecoder, AudioEncoder, EncodedAudio, Pipelines, Pipeline};
+use crate::audio::{
+    Audio, AudioCodecs, AudioDecoder, AudioEncoder, EncodedAudio, Pipeline, Pipelines,
+};
 use crate::core::error::CoreError;
 use crate::core::protocol::Protocol;
 use crate::core::session::Session;
@@ -17,10 +19,14 @@ use crate::core::transport::Transport;
 use crate::core::{error::Result, provider::ProviderSession, websocket::WebSocketTransport};
 
 use crate::providers::openai::translation::ProtocolCommand::SessionUpdate;
-use crate::providers::openai::translation::{AudioConfig, AudioOutputConfig, ProtocolEvent, SessionAudioBufferAppend, SessionConfig, TranslationProtocol, TranslationSessionUpdateEvent, commands::ProtocolCommand, config::OpenAITranslationConfig, InputAudioTranscription, AudioInputConfig};
+use crate::providers::openai::translation::{
+    AudioConfig, AudioInputConfig, AudioOutputConfig, InputAudioTranscription, ProtocolEvent,
+    SessionAudioBufferAppend, SessionConfig, TranslationProtocol, TranslationSessionUpdateEvent,
+    commands::ProtocolCommand, config::OpenAITranslationConfig,
+};
 
-use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 use crate::core::transport::TransportData;
+use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 
 /// Live OpenAI speech-translation WebSocket session.
 ///
@@ -58,7 +64,9 @@ impl TranslationSender {
             }
             TransportData::Binary(data) => Message::Binary(data),
         };
-        self.writer_tx.send(message).await.map_err(|_| CoreError::Transport(crate::core::error::TransportError::ConnectionClosed))?;
+        self.writer_tx.send(message).await.map_err(|_| {
+            CoreError::Transport(crate::core::error::TransportError::ConnectionClosed)
+        })?;
         Ok(())
     }
 
@@ -92,14 +100,14 @@ impl ProviderSession for TranslationSession {
             let stats = pipelines.stats.clone();
             let mut input_pipeline = pipelines.input;
             let mut output_pipeline = pipelines.output;
- 
+
             // Build the sender used by the capture (input) task.
             let mut sender = TranslationSender {
                 encoder: self.encoder.take().expect("encoder missing"),
                 writer_tx: self.transport.clone_sender(),
                 protocol: self.protocol.clone(),
             };
- 
+
             let cancel_input = cancel.clone();
             let input_task: JoinHandle<Result<Box<dyn Pipeline>>> = tokio::spawn(async move {
                 loop {
@@ -256,7 +264,8 @@ impl ProviderSession for TranslationSession {
             self.close().await?;
 
             // Reassemble pipelines after the input task finishes.
-            let input_pipeline = input_task.await
+            let input_pipeline = input_task
+                .await
                 .map_err(|e| CoreError::Internal(format!("input task panicked: {}", e)))??;
 
             Ok(Pipelines {
@@ -325,9 +334,9 @@ impl TranslationSession {
             ProtocolEvent::SessionInputTranscriptDelta { delta } => {
                 Ok(Some(SessionEvent::InputText(delta)))
             }
-            ProtocolEvent::Error(e) => {
-                println!("Error: {}", e);
-                Err(CoreError::Internal(e.to_string()))
+            ProtocolEvent::Error { error, .. } => {
+                eprintln!("Error: {}", error);
+                Err(CoreError::Internal(error.summary()))
             }
             ProtocolEvent::Unknown => Ok(None),
         }
@@ -341,7 +350,10 @@ impl Session for TranslationSession {
             return Err(CoreError::Internal("session closed".to_string()));
         }
 
-        let encoder = self.encoder.as_mut().ok_or_else(|| CoreError::Internal("encoder taken".to_string()))?;
+        let encoder = self
+            .encoder
+            .as_mut()
+            .ok_or_else(|| CoreError::Internal("encoder taken".to_string()))?;
 
         let pcm = audio.to_pcm()?;
 
@@ -370,8 +382,6 @@ impl Session for TranslationSession {
 
             if let Some(event) = self.map_event(event)? {
                 return Ok(event);
-            } else {
-                println!("ERROR MAP EVENT: {:#?}", data);
             }
         }
     }

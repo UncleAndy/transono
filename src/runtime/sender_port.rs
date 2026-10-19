@@ -1,9 +1,9 @@
-use tokio::sync::mpsc::Sender;
-use tokio_util::sync::PollSender;
-use futures_util::SinkExt;
 use crate::audio::output::BoxSink;
 use crate::audio::{Audio, AudioFormat, AudioOutput};
 use crate::core::error::{CoreError, Result, TransportError};
+use futures_util::SinkExt;
+use tokio::sync::mpsc::Sender;
+use tokio_util::sync::PollSender;
 
 /// An input entry point for an audio graph.
 ///
@@ -12,7 +12,7 @@ use crate::core::error::{CoreError, Result, TransportError};
 #[derive(Clone)]
 pub struct SenderPort {
     format: AudioFormat,
-    sender: Sender<Audio>
+    sender: Sender<Audio>,
 }
 
 /// InputPort - это AudioOutput для аудио API
@@ -31,8 +31,9 @@ impl SenderPort {
 
 impl AudioOutput for SenderPort {
     fn sink(&mut self) -> Result<BoxSink<'static, Audio, CoreError>> {
-        Ok(Box::pin(PollSender::new(self.sender.clone())
-            .sink_map_err(|_| CoreError::Transport(TransportError::ConnectionClosed))))
+        Ok(Box::pin(PollSender::new(self.sender.clone()).sink_map_err(
+            |_| CoreError::Transport(TransportError::ConnectionClosed),
+        )))
     }
 
     fn start(&mut self) -> crate::core::error::Result<()> {
@@ -74,15 +75,13 @@ mod tests {
         let port = SenderPort::new(format.clone(), tx);
         let mut receiver = ReceiverPort::new(format.clone(), rx);
 
-        let audio = Audio::from_pcm(
-            &crate::audio::PcmAudio::new(
-                symphonia::core::audio::AudioSpec::new(
-                    format.sample_rate,
-                    symphonia::core::audio::Channels::Discrete(format.channels),
-                ),
-                4,
+        let audio = Audio::from_pcm(&crate::audio::PcmAudio::new(
+            symphonia::core::audio::AudioSpec::new(
+                format.sample_rate,
+                symphonia::core::audio::Channels::Discrete(format.channels),
             ),
-        )
+            4,
+        ))
         .unwrap();
 
         port.sender().send(audio.clone()).await.unwrap();

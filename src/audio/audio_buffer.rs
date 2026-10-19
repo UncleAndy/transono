@@ -1,11 +1,15 @@
 //! Lock-free audio frame exchange between threads.
 
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use crate::audio::{
+    Audio, FRAME_CAPACITY, PcmAudio,
+    frame::{AudioFrame, FrameId},
+    frame_pool::FramePool,
+};
 use crate::core::error::Result;
 use rtrb::{Consumer, Producer, RingBuffer};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use symphonia::core::audio::GenericAudioBuffer;
-use crate::audio::{frame::{AudioFrame, FrameId}, frame_pool::FramePool, Audio, PcmAudio, FRAME_CAPACITY};
 
 /// Producer for writing audio frames to the buffer.
 pub struct FrameProducer {
@@ -32,10 +36,10 @@ impl AudioBuffer {
     /// Creates a new audio buffer and returns a pair (producer, consumer).
     pub fn new(frame_count: usize) -> Result<(FrameProducer, FrameConsumer)> {
         let pool = Arc::new(FramePool::new(frame_count));
- 
+
         let (mut free_tx, free_rx) = RingBuffer::<FrameId>::new(frame_count);
         let (filled_tx, filled_rx) = RingBuffer::<FrameId>::new(frame_count);
- 
+
         for id in 0..frame_count {
             free_tx
                 .push(id as FrameId)
@@ -88,7 +92,8 @@ impl FrameProducer {
     /// Commits a frame, making it available for the consumer.
     #[inline(always)]
     pub fn commit(&mut self, id: FrameId) -> Result<()> {
-        let pushed = self.filled
+        let pushed = self
+            .filled
             .push(id)
             .map_err(|_| "filled queue overflow".into());
 
@@ -105,32 +110,26 @@ impl FrameProducer {
         let Some(id) = self.acquire() else {
             return Ok(false);
         };
- 
+
         if !self.write(id, data) {
             return Err(format!(
                 "frame too large: {} samples (capacity {})",
                 data.len(),
                 FRAME_CAPACITY
-            ).into());
+            )
+            .into());
         }
         self.commit(id)?;
- 
+
         Ok(true)
     }
 
     /// Acquires a frame, writes audio from an Audio object to it, and commits it.
     #[inline(always)]
-    pub fn send_audio(
-        &mut self,
-        audio: &Audio,
-        scratch: &mut Vec<f32>,
-    ) -> Result<bool> {
+    pub fn send_audio(&mut self, audio: &Audio, scratch: &mut Vec<f32>) -> Result<bool> {
         let pcm = audio.to_pcm()?;
 
-        Self::write_interleaved(
-            &pcm,
-            scratch,
-        );
+        Self::write_interleaved(&pcm, scratch);
 
         self.send(scratch)
     }
@@ -160,10 +159,7 @@ impl FrameProducer {
     }
 
     #[inline(always)]
-    fn write_interleaved(
-        pcm: &PcmAudio,
-        output: &mut Vec<f32>,
-    ) {
+    fn write_interleaved(pcm: &PcmAudio, output: &mut Vec<f32>) {
         output.clear();
 
         let channels = pcm.channel_count();
@@ -173,9 +169,7 @@ impl FrameProducer {
 
         for frame in 0..frames {
             for channel in 0..channels {
-                output.push(
-                    pcm.channel(channel)[frame]
-                );
+                output.push(pcm.channel(channel)[frame]);
             }
         }
     }
@@ -202,9 +196,7 @@ impl FrameConsumer {
 
         self.inner.ready_count.fetch_sub(1, Ordering::SeqCst);
 
-        self.free
-            .push(id)
-            .map_err(|_| "free queue overflow".into())
+        self.free.push(id).map_err(|_| "free queue overflow".into())
     }
 
     /// Reads data from a frame into the output slice.
@@ -246,11 +238,7 @@ impl FrameConsumer {
                 *offset = 0;
             }
 
-            let finished = self.read_frame(
-                current.unwrap(),
-                offset,
-                output,
-            );
+            let finished = self.read_frame(current.unwrap(), offset, output);
 
             if finished {
                 if let Some(id) = current.take() {
@@ -273,7 +261,6 @@ impl FrameConsumer {
         let mut written = 0;
 
         while written < output.len() {
-
             if current.is_none() {
                 *current = self.receive();
 
@@ -288,14 +275,11 @@ impl FrameConsumer {
             let id = current.unwrap();
 
             let (copied, finished) = self.read(id, |frame| {
-
                 let available = frame.len.saturating_sub(*offset);
                 let count = available.min(output.len() - written);
 
                 output[written..written + count]
-                    .copy_from_slice(
-                        &frame.samples[*offset..*offset + count]
-                    );
+                    .copy_from_slice(&frame.samples[*offset..*offset + count]);
 
                 (count, *offset + count >= frame.len)
             });

@@ -1,9 +1,9 @@
-use tokio::sync::mpsc::Receiver;
-use futures_util::stream::BoxStream;
-use tokio_stream::wrappers::ReceiverStream;
-use futures_util::StreamExt;
 use crate::audio::{Audio, AudioFormat, AudioInput};
 use crate::core::error::{CoreError, Result};
+use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
+use tokio::sync::mpsc::Receiver;
+use tokio_stream::wrappers::ReceiverStream;
 
 /// An output exit point for an audio graph.
 ///
@@ -11,14 +11,14 @@ use crate::core::error::{CoreError, Result};
 /// external consumers.
 pub struct ReceiverPort {
     format: AudioFormat,
-    receiver: Option<Receiver<Audio>>
+    receiver: Option<Receiver<Audio>>,
 }
 
 impl ReceiverPort {
     pub(crate) fn new(format: AudioFormat, input_rx: Receiver<Audio>) -> Self {
         Self {
             format,
-            receiver: Some(input_rx)
+            receiver: Some(input_rx),
         }
     }
 }
@@ -26,7 +26,7 @@ impl ReceiverPort {
 impl AudioInput for ReceiverPort {
     fn stream(&mut self) -> Result<BoxStream<'static, Audio>> {
         let Some(receiver) = self.receiver.take() else {
-            return Err(CoreError::Internal("receiver already taken".to_string()))
+            return Err(CoreError::Internal("receiver already taken".to_string()));
         };
 
         Ok(ReceiverStream::new(receiver).boxed())
@@ -77,15 +77,13 @@ mod tests {
         let (tx, rx) = tokio::sync::mpsc::channel(4);
         let mut port = ReceiverPort::new(format.clone(), rx);
 
-        let audio = Audio::from_pcm(
-            &crate::audio::PcmAudio::new(
-                symphonia::core::audio::AudioSpec::new(
-                    format.sample_rate,
-                    symphonia::core::audio::Channels::Discrete(format.channels),
-                ),
-                4,
+        let audio = Audio::from_pcm(&crate::audio::PcmAudio::new(
+            symphonia::core::audio::AudioSpec::new(
+                format.sample_rate,
+                symphonia::core::audio::Channels::Discrete(format.channels),
             ),
-        )
+            4,
+        ))
         .unwrap();
 
         tx.send(audio.clone()).await.unwrap();

@@ -1,8 +1,8 @@
+use crate::audio::rtrb_chan::RtrbProducer;
 use crate::audio::{Audio, AudioFormat, AudioInput, PcmAudio};
 use crate::core::error::{CoreError, Result};
 use crate::runtime::ReceiverPort;
 use crate::runtime::rtrb_ports::RtrbReceiverPort;
-use crate::audio::rtrb_chan::RtrbProducer;
 use futures_util::stream::BoxStream;
 use futures_util::{FutureExt, StreamExt};
 use std::collections::{HashMap, VecDeque};
@@ -112,11 +112,7 @@ impl AudioMixer {
     /// frame; non-leader inputs (translation) are mixed in when present and
     /// silence-padded when absent. Use the original audio as the leader so it
     /// never lags behind the (much later) translation stream.
-    pub fn add_input_leader(
-        &self,
-        input: &mut dyn AudioInput,
-        weight: f32,
-    ) -> Result<ChannelId> {
+    pub fn add_input_leader(&self, input: &mut dyn AudioInput, weight: f32) -> Result<ChannelId> {
         let id = self.add_input(input, weight)?;
         if let Some(ch) = self.channels.lock().unwrap().get_mut(&id) {
             ch.is_leader = true;
@@ -144,9 +140,7 @@ impl AudioMixer {
                 channel.weight = weight;
                 Ok(())
             }
-            None => Err(CoreError::Internal(format!(
-                "mixer channel {id} not found"
-            ))),
+            None => Err(CoreError::Internal(format!("mixer channel {id} not found"))),
         }
     }
 
@@ -176,10 +170,7 @@ impl AudioMixer {
         use crate::audio::rtrb_chan::RtrbChannel;
         let chan = RtrbChannel::new(32);
         let (producer, consumer) = chan.split();
-        self.output_rtrb
-            .lock()
-            .unwrap()
-            .replace(producer);
+        self.output_rtrb.lock().unwrap().replace(producer);
         RtrbReceiverPort::new(self.format.clone(), consumer)
     }
 
@@ -278,10 +269,8 @@ impl AudioMixer {
                         for c in 0..format.channels as usize {
                             let base_out = c * frame_size;
                             for i in 0..frame_size {
-                                let s = channel.buffers[c]
-                                    .pop_front()
-                                    .unwrap_or(0.0)
-                                    * channel.weight;
+                                let s =
+                                    channel.buffers[c].pop_front().unwrap_or(0.0) * channel.weight;
                                 mixed_data[base_out + i] += s;
                             }
                         }
@@ -328,9 +317,12 @@ impl AudioMixer {
     pub fn run_rtrb(self: Arc<Self>) -> JoinHandle<()> {
         let format = self.format.clone();
         let channels_lock = self.channels.clone();
-        let mut output_rtrb = self.output_rtrb.lock().unwrap().take().expect(
-            "rtrb producer missing; call get_output_rtrb() before run_rtrb()",
-        );
+        let mut output_rtrb = self
+            .output_rtrb
+            .lock()
+            .unwrap()
+            .take()
+            .expect("rtrb producer missing; call get_output_rtrb() before run_rtrb()");
 
         tokio::spawn(async move {
             let frame_ms = 5;
@@ -393,10 +385,8 @@ impl AudioMixer {
                         for c in 0..format.channels as usize {
                             let base_out = c * frame_size;
                             for i in 0..frame_size {
-                                let s = channel.buffers[c]
-                                    .pop_front()
-                                    .unwrap_or(0.0)
-                                    * channel.weight;
+                                let s =
+                                    channel.buffers[c].pop_front().unwrap_or(0.0) * channel.weight;
                                 mixed_data[base_out + i] += s;
                             }
                         }
@@ -437,7 +427,7 @@ impl AudioMixer {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::{Audio, AudioFormat, AudioInput, PcmAudio, PcmFormat, Endianness};
+    use crate::audio::{Audio, AudioFormat, AudioInput, Endianness, PcmAudio, PcmFormat};
     use std::sync::Arc;
     use std::time::Duration;
     use tokio::sync::mpsc;
@@ -617,7 +607,9 @@ mod tests {
                 for i in 0..n {
                     s[i] = 1.0; // channel 0
                 }
-                tx_a.send(create_audio_with_samples(&format, s)).await.unwrap();
+                tx_a.send(create_audio_with_samples(&format, s))
+                    .await
+                    .unwrap();
                 remaining_a -= n;
             }
             if remaining_b > 0 {
@@ -626,13 +618,17 @@ mod tests {
                 for i in n..(2 * n) {
                     s[i] = 0.5; // channel 1
                 }
-                tx_b.send(create_audio_with_samples(&format, s)).await.unwrap();
+                tx_b.send(create_audio_with_samples(&format, s))
+                    .await
+                    .unwrap();
                 remaining_b -= n;
             }
         }
 
         let mixer_clone = mixer.clone();
-        tokio::spawn(async move { mixer_clone.run(); });
+        tokio::spawn(async move {
+            mixer_clone.run();
+        });
 
         // Collect a few output frames and check L/R isolation on each.
         let mut checked = 0;
@@ -747,7 +743,9 @@ mod tests {
         }
 
         let mixer_clone = mixer.clone();
-        tokio::spawn(async move { mixer_clone.run(); });
+        tokio::spawn(async move {
+            mixer_clone.run();
+        });
 
         // The mixer MUST emit original frames promptly, with NO translation input.
         let deadline = Duration::from_millis(500);
@@ -773,7 +771,10 @@ mod tests {
                 Err(_) => break, // timeout waiting => would indicate original is blocked
             }
         }
-        assert!(frames >= 2, "original was blocked waiting for translation (delay bug)");
+        assert!(
+            frames >= 2,
+            "original was blocked waiting for translation (delay bug)"
+        );
     }
 
     /// LATENCY MEASUREMENT for the `Splitter -> [Link]* -> Mixer` chain.
@@ -910,14 +911,18 @@ mod tests {
         let (meas1, _) = measure_chain_lag(1).await;
         let (meas2, _) = measure_chain_lag(2).await;
 
-        eprintln!("=== LATENCY BREAKDOWN (Splitter->[Link]*->Mixer, original=leader, MEASURED) ===");
+        eprintln!(
+            "=== LATENCY BREAKDOWN (Splitter->[Link]*->Mixer, original=leader, MEASURED) ==="
+        );
         eprintln!("  Mixer frame buffer (theoretical): {buf_ms:.2} ms (240 samples @48k)");
         eprintln!("  Splitter + Mixer (0 links) MEASURED : {meas0:.2} ms");
         eprintln!("  +1 AudioLink hop MEASURED          : {meas1:.2} ms");
         eprintln!("  +2 AudioLink hops MEASURED         : {meas2:.2} ms");
         let per_link = meas1 - meas0;
         eprintln!("  => each AudioLink hop adds         : {per_link:.2} ms (≈0: pure forward)");
-        eprintln!("  TOTAL original latency (no HW)     : {meas0:.2} ms (measured) + HW playback buffer");
+        eprintln!(
+            "  TOTAL original latency (no HW)     : {meas0:.2} ms (measured) + HW playback buffer"
+        );
 
         // The MEASURED latency must be sane: with an instant chunk feed the
         // mixer should emit essentially immediately (buffer delay only appears
@@ -1000,7 +1005,8 @@ mod tests {
         // We measure at the mixer output stream; the 2nd Link is a ~0 ms forward
         // hop (verified by `test_chain_latency_splitter_link_mixer`).
         let (link2_tx, link2_rx) = AudioLink::new_ports(format.clone(), 32);
-        let _link2 = AudioLink::new_link(format.clone(), 32, Box::new(link2_rx), Box::new(link2_tx));
+        let _link2 =
+            AudioLink::new_link(format.clone(), 32, Box::new(link2_rx), Box::new(link2_tx));
 
         // Chunks.
         let silent = create_audio_with_samples(&format, vec![0.0f32; chunk_samples]);
@@ -1062,11 +1068,17 @@ mod tests {
             .take()
             .expect("impulse never reached mixer output");
 
-        eprintln!("=== REALISTIC FULL GRAPH (Splitter->Link->Mixer->Link, paced @48k, leader=original) ===");
+        eprintln!(
+            "=== REALISTIC FULL GRAPH (Splitter->Link->Mixer->Link, paced @48k, leader=original) ==="
+        );
         eprintln!("  Chunk: {chunk_frames} frames (~{chunk_ms:.1} ms @48k), 1 mixer frame/chunk");
         eprintln!("  Original impulse latency (MEASURED): {meas:.2} ms");
-        eprintln!("  (theoretical: 1 mixer frame buffered in steady state; sub-ms traversal after Part 1 yield_now() + HW playback buffer)");
-        eprintln!("  Translation stream arrives AFTER the impulse (late + silent): original must not wait for it");
+        eprintln!(
+            "  (theoretical: 1 mixer frame buffered in steady state; sub-ms traversal after Part 1 yield_now() + HW playback buffer)"
+        );
+        eprintln!(
+            "  Translation stream arrives AFTER the impulse (late + silent): original must not wait for it"
+        );
 
         // The original must NOT wait for the late translation (upper bound), and
         // the measured latency must be a real positive traversal (lower bound).
@@ -1106,9 +1118,12 @@ mod tests {
         mixer.add_input_leader(&mut input, 1.0).unwrap();
 
         let (frames, ch) = (480usize, format.channels as usize);
-        tx.send(create_audio_with_samples(&format, vec![0.5f32; frames * ch]))
-            .await
-            .unwrap();
+        tx.send(create_audio_with_samples(
+            &format,
+            vec![0.5f32; frames * ch],
+        ))
+        .await
+        .unwrap();
 
         mixer.clone().run_rtrb();
 

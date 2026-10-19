@@ -3,29 +3,19 @@
 //! Session and provider layers should depend on the [`Transport`] trait, not
 //! on this concrete type, so alternate carriers remain interchangeable.
 
-use futures_util::{
-    SinkExt,
-    StreamExt,
-    stream::SplitStream,
-};
-use bytes::Bytes;
-use tokio::sync::mpsc;
-use tokio::net::TcpStream;
-use tokio_tungstenite::{
-    connect_async,
-    MaybeTlsStream,
-    WebSocketStream,
-    tungstenite::{
-        Message,
-        client::IntoClientRequest,
-        Utf8Bytes,
-    },
-};
+use crate::core::error::TransportError;
 use crate::core::{
     error::{CoreError, Result},
     transport::{Transport, TransportData},
 };
-use crate::core::error::TransportError;
+use bytes::Bytes;
+use futures_util::{SinkExt, StreamExt, stream::SplitStream};
+use tokio::net::TcpStream;
+use tokio::sync::mpsc;
+use tokio_tungstenite::{
+    MaybeTlsStream, WebSocketStream, connect_async,
+    tungstenite::{Message, Utf8Bytes, client::IntoClientRequest},
+};
 
 type Socket = WebSocketStream<MaybeTlsStream<TcpStream>>;
 type Reader = SplitStream<Socket>;
@@ -43,16 +33,11 @@ impl WebSocketTransport {
     ///
     /// Returns [`TransportError`] (wrapped in [`CoreError`]) if the handshake
     /// or TCP/TLS connection fails.
-    pub async fn connect<R>(
-        request: R,
-    ) -> Result<Self>
+    pub async fn connect<R>(request: R) -> Result<Self>
     where
         R: IntoClientRequest + Unpin,
     {
-        let (socket, _) =
-            connect_async(request)
-                .await
-                .map_err(TransportError::from)?;
+        let (socket, _) = connect_async(request).await.map_err(TransportError::from)?;
 
         let (mut writer, reader) = socket.split();
 
@@ -92,18 +77,13 @@ impl Transport for WebSocketTransport {
     /// # Errors
     ///
     /// Returns [`TransportError::ConnectionClosed`] if the writer channel is gone.
-    async fn send(
-        &mut self,
-        data: TransportData,
-    ) -> Result<()> {
+    async fn send(&mut self, data: TransportData) -> Result<()> {
         let message = match data {
             TransportData::Text(data) => {
                 Message::Text(unsafe { Utf8Bytes::from_bytes_unchecked(data) })
             }
 
-            TransportData::Binary(data) => {
-                Message::Binary(data)
-            }
+            TransportData::Binary(data) => Message::Binary(data),
         };
 
         self.writer_tx
@@ -120,10 +100,10 @@ impl Transport for WebSocketTransport {
     ///
     /// Returns [`TransportError::ConnectionClosed`] if the reader was taken or
     /// the peer closed, or other transport errors on I/O failure.
-    async fn recv(
-        &mut self,
-    ) -> Result<TransportData> {
-        let reader = self.reader.as_mut()
+    async fn recv(&mut self) -> Result<TransportData> {
+        let reader = self
+            .reader
+            .as_mut()
             .ok_or(CoreError::Transport(TransportError::ConnectionClosed))?;
         loop {
             let message = reader
@@ -187,7 +167,8 @@ impl Transport for WebSocketTransport {
                         _ => {}
                     }
                 }
-            }).await;
+            })
+            .await;
         }
 
         Ok(())

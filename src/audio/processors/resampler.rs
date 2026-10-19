@@ -1,9 +1,6 @@
 use rubato::Resampler as _;
-use rubato::{
-    Fft,
-    FixedSync,
-    audioadapter_buffers::owned::SequentialOwned};
 use rubato::audioadapter::{Adapter, AdapterMut};
+use rubato::{Fft, FixedSync, audioadapter_buffers::owned::SequentialOwned};
 use symphonia::core::audio::AudioSpec;
 
 use crate::audio::{DspProcessor, PcmAudio};
@@ -37,10 +34,7 @@ pub struct Resampler {
 
 impl Resampler {
     /// Creates a new [`Resampler`] with the specified input and output formats.
-    pub fn new(
-        input_spec: AudioSpec,
-        output_rate: u32,
-    ) -> Result<Self> {
+    pub fn new(input_spec: AudioSpec, output_rate: u32) -> Result<Self> {
         let channels = input_spec.channels().count();
 
         let chunk_size = frames_from_duration(input_spec.rate(), CHUNK_DURATION_MS);
@@ -65,15 +59,14 @@ impl Resampler {
             chunk_in,
             fft_input: SequentialOwned::new(0.0, channels, chunk_in),
             fft_output: SequentialOwned::new(0.0, channels, out_max),
-            input_acc: (0..channels).map(|_| Vec::with_capacity(chunk_in)).collect(),
+            input_acc: (0..channels)
+                .map(|_| Vec::with_capacity(chunk_in))
+                .collect(),
             output_acc: (0..channels).map(|_| Vec::new()).collect(),
         })
     }
 
-    fn push_input(
-        &mut self,
-        pcm: &PcmAudio,
-    ) -> Result<()> {
+    fn push_input(&mut self, pcm: &PcmAudio) -> Result<()> {
         let channels_count = pcm.channel_count();
 
         if channels_count != self.channels {
@@ -92,15 +85,12 @@ impl Resampler {
         Ok(())
     }
 
-    fn process_fft(
-        &mut self,
-    ) -> Result<()> {
+    fn process_fft(&mut self) -> Result<()> {
         while self.input_acc[0].len() >= self.chunk_in {
             // Fill fft_input with exactly `chunk_in` frames per channel.
             for channel in 0..self.channels {
                 let slice = &self.input_acc[channel][..self.chunk_in];
-                self.fft_input
-                    .copy_from_slice_to_channel(channel, 0, slice);
+                self.fft_input.copy_from_slice_to_channel(channel, 0, slice);
                 self.input_acc[channel].drain(..self.chunk_in);
             }
 
@@ -120,10 +110,7 @@ impl Resampler {
         Ok(())
     }
 
-    fn pop_output(
-        &mut self,
-        pcm: &mut PcmAudio,
-    ) -> Result<bool> {
+    fn pop_output(&mut self, pcm: &mut PcmAudio) -> Result<bool> {
         let frames = self.output_acc[0].len();
 
         if frames == 0 {
@@ -168,21 +155,27 @@ impl DspProcessor for Resampler {
     }
 }
 
-fn frames_from_duration(
-    sample_rate: u32,
-    duration_ms: u32,
-) -> usize {
+fn frames_from_duration(sample_rate: u32, duration_ms: u32) -> usize {
     (sample_rate as usize * duration_ms as usize) / 1000
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::audio::{PcmAudio};
+    use crate::audio::PcmAudio;
     use symphonia::core::audio::{AudioSpec, Channels};
 
-    fn make_pcm(rate: u32, channels: usize, frames: usize, fill: impl Fn(usize, usize) -> f32) -> PcmAudio {
-        let ch_layout = if channels == 1 { Channels::Discrete(1) } else { Channels::Discrete(2) };
+    fn make_pcm(
+        rate: u32,
+        channels: usize,
+        frames: usize,
+        fill: impl Fn(usize, usize) -> f32,
+    ) -> PcmAudio {
+        let ch_layout = if channels == 1 {
+            Channels::Discrete(1)
+        } else {
+            Channels::Discrete(2)
+        };
         let mut pcm = PcmAudio::new(AudioSpec::new(rate, ch_layout), frames);
         for c in 0..channels {
             for i in 0..frames {
@@ -210,7 +203,11 @@ mod tests {
             PcmAudio::new(
                 AudioSpec::new(
                     resampler.output_rate,
-                    if channels == 1 { Channels::Discrete(1) } else { Channels::Discrete(2) },
+                    if channels == 1 {
+                        Channels::Discrete(1)
+                    } else {
+                        Channels::Discrete(2)
+                    },
                 ),
                 0,
             )
@@ -222,9 +219,14 @@ mod tests {
         // Resample 48k stereo -> 44.1k -> back to 48k, feeding in small slices.
         // Output must keep channels isolated and approximate the input.
         let frames_in = 4800; // 100 ms @ 48k
-        let original = make_pcm(48000, 2, frames_in, |c, _i| {
-            if c == 0 { 0.25 } else { -0.25 }
-        });
+        let original = make_pcm(
+            48000,
+            2,
+            frames_in,
+            |c, _i| {
+                if c == 0 { 0.25 } else { -0.25 }
+            },
+        );
 
         let down = Resampler::new(original.spec.clone(), 44100).unwrap();
         let up = Resampler::new(AudioSpec::new(44100, Channels::Discrete(2)), 48000).unwrap();
@@ -243,7 +245,13 @@ mod tests {
         for i in start..end {
             let l = back.data[i];
             let r = back.data[out_frames + i];
-            assert!((l - r).abs() > 1e-3, "channels collapsed at {}: l={} r={}", i, l, r);
+            assert!(
+                (l - r).abs() > 1e-3,
+                "channels collapsed at {}: l={} r={}",
+                i,
+                l,
+                r
+            );
             assert!((l - 0.25).abs() < 0.1, "ch0[{}] off: {}", i, l);
             assert!((r + 0.25).abs() < 0.1, "ch1[{}] off: {}", i, r);
         }
@@ -267,7 +275,12 @@ mod tests {
         let start = out_frames / 4;
         let end = out_frames * 3 / 4;
         for i in start..end {
-            assert!((back.data[i] - 0.5).abs() < 0.1, "sample {} off: {}", i, back.data[i]);
+            assert!(
+                (back.data[i] - 0.5).abs() < 0.1,
+                "sample {} off: {}",
+                i,
+                back.data[i]
+            );
         }
     }
 }

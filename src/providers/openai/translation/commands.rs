@@ -1,10 +1,10 @@
 //! Client command types for the OpenAI Translation WebSocket API.
 
-use serde::Serialize;
-use bytes::Bytes;
 use crate::core::transport::serialize_bytes_as_str;
+use bytes::Bytes;
+use serde::Serialize;
 
-use crate::providers::openai::translation::{SessionConfig};
+use crate::providers::openai::translation::SessionConfig;
 
 /// Client → server Translation events encoded as JSON text frames.
 #[derive(Debug, Serialize)]
@@ -32,14 +32,12 @@ pub struct TranslationSessionUpdateEvent {
 #[derive(Debug, Serialize)]
 pub struct InputAudioTranscription {
     /// Transcription model id (for example `whisper-1`).
-    pub model: String
+    pub model: String,
 }
 
 impl TranslationSessionUpdateEvent {
     /// Build a [`ProtocolCommand::SessionUpdate`] with the given session config.
-    pub fn new(
-        session: SessionConfig,
-    ) -> ProtocolCommand {
+    pub fn new(session: SessionConfig) -> ProtocolCommand {
         ProtocolCommand::SessionUpdate(TranslationSessionUpdateEvent {
             event_type: "session.update",
             session,

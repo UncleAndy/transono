@@ -9,10 +9,10 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use symphonia::core::audio::conv::{ConvertibleSample, FromSample};
-use symphonia::core::audio::{AudioBuffer, AudioMut, AudioSpec, GenericAudioBuffer, Channels};
-use symphonia::core::audio::sample::{i24, u24, Sample};
+use symphonia::core::audio::sample::{Sample, i24, u24};
+use symphonia::core::audio::{AudioBuffer, AudioMut, AudioSpec, Channels, GenericAudioBuffer};
 
-use crate::audio::{PcmAudio, PcmFormat, EncodedAudioFormat, AudioCodec, Endianness};
+use crate::audio::{AudioCodec, EncodedAudioFormat, Endianness, PcmAudio, PcmFormat};
 use crate::core::error::Result;
 
 /// Reference-counted audio chunk with a capture timestamp.
@@ -31,9 +31,7 @@ impl Audio {
     /// # Arguments
     ///
     /// * `buffer` - A [`GenericAudioBuffer`] containing the audio samples.
-    pub fn new(
-        buffer: GenericAudioBuffer,
-    ) -> Self {
+    pub fn new(buffer: GenericAudioBuffer) -> Self {
         Self {
             buffer: Arc::new(buffer),
             capture_timestamp: Instant::now(),
@@ -46,10 +44,7 @@ impl Audio {
     ///
     /// * `buffer` - A [`GenericAudioBuffer`] containing the audio samples.
     /// * `timestamp` - The precise moment when this audio was captured.
-    pub fn new_with_timestamp(
-        buffer: GenericAudioBuffer,
-        timestamp: Instant,
-    ) -> Self {
+    pub fn new_with_timestamp(buffer: GenericAudioBuffer, timestamp: Instant) -> Self {
         Self {
             buffer: Arc::new(buffer),
             capture_timestamp: timestamp,
@@ -94,20 +89,14 @@ impl Audio {
     /// # Type Parameters
     ///
     /// * `S` - The target sample type, must implement [`Sample`] and [`ConvertibleSample`].
-    pub fn copy_to_planar<S>(
-        &self,
-        dst: &mut [&mut [S]],
-    )
+    pub fn copy_to_planar<S>(&self, dst: &mut [&mut [S]])
     where
         S: Sample + ConvertibleSample,
     {
         self.buffer.copy_to_slice_planar(dst);
     }
 
-    pub(crate) fn from_planar<S>(
-        spec: AudioSpec,
-        src: &[&[S]],
-    ) -> Self
+    pub(crate) fn from_planar<S>(spec: AudioSpec, src: &[&[S]]) -> Self
     where
         S: AudioSample,
         AudioBuffer<S>: IntoGenericBuffer,
@@ -132,9 +121,7 @@ impl Audio {
     /// # Errors
     ///
     /// Returns a [`crate::core::error::CoreError`] if the conversion or memory allocation fails.
-    pub fn to_pcm(
-        &self,
-    ) -> Result<PcmAudio> {
+    pub fn to_pcm(&self) -> Result<PcmAudio> {
         let buffer = self.buffer();
         let spec = buffer.spec().clone();
 
@@ -155,10 +142,7 @@ impl Audio {
     /// # Errors
     ///
     /// Returns a [`crate::core::error::CoreError`] if the internal symphonia buffer conversion fails.
-    pub fn to_pcm_into(
-        &self,
-        pcm: &mut PcmAudio,
-    ) -> Result<()> {
+    pub fn to_pcm_into(&self, pcm: &mut PcmAudio) -> Result<()> {
         let buffer = self.buffer();
         let spec = buffer.spec().clone();
 
@@ -185,7 +169,8 @@ impl Audio {
             let mut slices = [s0, &mut s1[..frames]];
             buffer.copy_to_slice_planar(&mut slices);
         } else {
-            let mut slices: Vec<&mut [f32]> = pcm.data
+            let mut slices: Vec<&mut [f32]> = pcm
+                .data
                 .chunks_exact_mut(frames)
                 .take(channel_count)
                 .collect();
@@ -211,14 +196,15 @@ impl Audio {
     /// # Errors
     ///
     /// Returns a [`crate::core::error::CoreError`] if the conversion fails.
-    pub fn from_pcm(
-        pcm: &PcmAudio,
-    ) -> Result<Self> {
+    pub fn from_pcm(pcm: &PcmAudio) -> Result<Self> {
         let frames = pcm.frames();
         let channel_count = pcm.channel_count();
 
         if frames == 0 || channel_count == 0 {
-            return Ok(Self::new(GenericAudioBuffer::F32(AudioBuffer::new(pcm.spec.clone(), 0))));
+            return Ok(Self::new(GenericAudioBuffer::F32(AudioBuffer::new(
+                pcm.spec.clone(),
+                0,
+            ))));
         }
 
         let mut audio = if channel_count == 1 {
@@ -229,10 +215,7 @@ impl Audio {
             let slices = [s0, &s1[..frames]];
             Self::from_planar::<f32>(pcm.spec.clone(), &slices)
         } else {
-            let refs: Vec<&[f32]> = pcm.data
-                .chunks_exact(frames)
-                .take(channel_count)
-                .collect();
+            let refs: Vec<&[f32]> = pcm.data.chunks_exact(frames).take(channel_count).collect();
             Self::from_planar::<f32>(pcm.spec.clone(), &refs)
         };
 
@@ -338,17 +321,6 @@ impl_into_generic!(i24, S24);
 impl_into_generic!(i32, S32);
 
 /// Marker trait for supported audio sample types.
-pub(crate) trait AudioSample:
-Sample
-+ FromSample<Self>
-+ Send
-+ 'static
-{}
+pub(crate) trait AudioSample: Sample + FromSample<Self> + Send + 'static {}
 
-impl<T> AudioSample for T
-where
-    T: Sample
-    + FromSample<T>
-    + Send
-    + 'static,
-{}
+impl<T> AudioSample for T where T: Sample + FromSample<T> + Send + 'static {}

@@ -16,8 +16,8 @@ use std::task::{Context, Poll};
 use futures_util::stream::BoxStream;
 use futures_util::{Sink, Stream, StreamExt};
 
-use crate::audio::rtrb_chan::{RtrbChannel, RtrbConsumer, RtrbProducer};
 use crate::audio::output::BoxSink;
+use crate::audio::rtrb_chan::{RtrbChannel, RtrbConsumer, RtrbProducer};
 use crate::audio::{Audio, AudioFormat, AudioInput, AudioOutput};
 use crate::core::error::{CoreError, Result, TransportError};
 
@@ -99,9 +99,9 @@ impl RtrbSenderPort {
     }
 
     fn take_producer(&mut self) -> Result<RtrbProducer> {
-        self.producer.take().ok_or_else(|| {
-            CoreError::Internal("producer already taken".to_string())
-        })
+        self.producer
+            .take()
+            .ok_or_else(|| CoreError::Internal("producer already taken".to_string()))
     }
 }
 
@@ -206,8 +206,7 @@ mod tests {
         }
 
         let mut stream = rx.stream()?;
-        let received =
-            tokio::time::timeout(std::time::Duration::from_secs(1), stream.next()).await;
+        let received = tokio::time::timeout(std::time::Duration::from_secs(1), stream.next()).await;
         assert!(received.is_ok());
         let got = received.unwrap();
         assert!(got.is_some());
@@ -241,10 +240,9 @@ mod tests {
 
         let mut stream = rx.stream().unwrap();
         for _ in 0..6 {
-            let got =
-                tokio::time::timeout(std::time::Duration::from_secs(1), stream.next())
-                    .await
-                    .unwrap();
+            let got = tokio::time::timeout(std::time::Duration::from_secs(1), stream.next())
+                .await
+                .unwrap();
             assert!(got.is_some());
         }
     }

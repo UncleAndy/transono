@@ -1,12 +1,12 @@
-use futures_util::Sink;
-use std::pin::Pin;
-use std::sync::Arc;
-use std::task::{Context, Poll};
 use crate::audio::{
     Audio, AudioBuffer, AudioFormat, AudioOutput, BoxSink, FRAME_CAPACITY, FrameProducer,
     LatencyStats, PipeWireWorker,
 };
 use crate::core::error::{CoreError, Result};
+use futures_util::Sink;
+use std::pin::Pin;
+use std::sync::Arc;
+use std::task::{Context, Poll};
 
 struct PipeWireSink {
     producer: FrameProducer,
@@ -75,9 +75,14 @@ impl PipeWireOutput {
             format,
             _node_name: node_name.clone(),
             _node_id: node_id,
-            _worker: PipeWireWorker::spawn_output(consumer, format, node_name.clone(), Some(node_id))
-                    .ok()
-                    .unwrap(),
+            _worker: PipeWireWorker::spawn_output(
+                consumer,
+                format,
+                node_name.clone(),
+                Some(node_id),
+            )
+            .ok()
+            .unwrap(),
         }
     }
 }
@@ -87,11 +92,7 @@ impl AudioOutput for PipeWireOutput {
         let producer = self
             .producer
             .take()
-            .ok_or_else(|| {
-                CoreError::Internal(
-                    "sink() already called".into()
-                )
-            })?;
+            .ok_or_else(|| CoreError::Internal("sink() already called".into()))?;
 
         Ok(Box::pin(PipeWireSink {
             producer,

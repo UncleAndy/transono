@@ -1,5 +1,5 @@
-use crate::audio::processor::DspProcessor;
 use crate::audio::pcm_audio::PcmAudio;
+use crate::audio::processor::DspProcessor;
 use crate::core::error::Result;
 
 /// Audio Compressor (Dynamic Range Compressor)
@@ -53,7 +53,7 @@ pub static TIGHT_CONTROL: CompressorConfig = CompressorConfig {
     threshold: -24.0,
     ratio: 4.0,
     attack_time: 0.005, // 5ms
-    release_time: 0.06,  // 60ms
+    release_time: 0.06, // 60ms
     makeup_gain: 6.0,
 };
 
@@ -87,13 +87,13 @@ impl DspProcessor for Compressor {
     fn process(&mut self, pcm: &mut PcmAudio) -> Result<bool> {
         let sample_rate = pcm.spec.rate() as f32;
         let channels = pcm.channel_count();
-        
+
         if self.envelope.len() != channels {
             self.envelope.resize(channels, 0.0);
         }
 
         let makeup_gain_linear = Self::db_to_linear(self.makeup_gain);
-        
+
         // Time constants for attack and release
         let attack_coeff = (-1.0 / (sample_rate * self.attack_time)).exp();
         let release_coeff = (-1.0 / (sample_rate * self.release_time)).exp();
@@ -105,7 +105,7 @@ impl DspProcessor for Compressor {
             for sample in samples.iter_mut() {
                 // 1. Peak detection (Rectification)
                 let abs_sample = sample.abs();
-                
+
                 // 2. Envelope following (Attack/Release smoothing)
                 let coeff = if abs_sample > *env {
                     attack_coeff
@@ -123,7 +123,7 @@ impl DspProcessor for Compressor {
                 };
 
                 let gain = Self::db_to_linear(reduction_db);
-                
+
                 // 4. Apply gain and makeup gain
                 *sample *= gain * makeup_gain_linear;
             }

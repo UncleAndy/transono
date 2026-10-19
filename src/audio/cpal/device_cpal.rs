@@ -1,6 +1,9 @@
-use anyhow::{Context, Result};
-use cpal::{traits::{DeviceTrait, HostTrait}, Device, Host, SampleFormat};
 use crate::audio::{Endianness, PcmFormat};
+use anyhow::{Context, Result};
+use cpal::{
+    Device, Host, SampleFormat,
+    traits::{DeviceTrait, HostTrait},
+};
 
 /// Manager for audio devices discovered via CPAL.
 pub struct AudioDevicesCpal {

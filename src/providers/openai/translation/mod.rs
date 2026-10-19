@@ -6,6 +6,8 @@
 
 /// Translation API commands.
 pub mod commands;
+/// Translation API configuration.
+pub mod config;
 /// Translation API events.
 pub mod events;
 /// Translation API protocol implementation.
@@ -14,12 +16,10 @@ pub mod protocol;
 pub mod provider;
 /// Translation API session management.
 pub mod session;
-/// Translation API configuration.
-pub mod config;
 
 pub use commands::*;
+pub use config::*;
 pub use events::*;
 pub use protocol::*;
 pub use provider::*;
 pub use session::*;
-pub use config::*;

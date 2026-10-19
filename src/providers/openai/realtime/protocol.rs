@@ -1,11 +1,12 @@
 //! Wire protocol and session-config DTOs for OpenAI Realtime.
 
-use serde::{Deserialize, Serialize};
-use crate::core::protocol::Protocol;
 use crate::core::error::{ProtocolError, Result};
+use crate::core::protocol::Protocol;
 use crate::core::transport::TransportData;
+use crate::providers::openai::error::brief_frame;
 use crate::providers::openai::realtime::commands::ProtocolCommand;
 use crate::providers::openai::realtime::events::ProtocolEvent;
+use serde::{Deserialize, Serialize};
 
 /// JSON codec for OpenAI Realtime client commands and server events.
 ///
@@ -27,8 +28,7 @@ impl Protocol for RealtimeProtocol {
     const ENDPOINT: &'static str = "/v1/realtime";
 
     fn encode(&self, command: &Self::Command) -> Result<TransportData> {
-        let json = serde_json::to_string(command)
-            .map_err(|e| ProtocolError::Json(e))?;
+        let json = serde_json::to_string(command).map_err(|e| ProtocolError::Json(e))?;
         Ok(TransportData::Text(json.into()))
     }
 
@@ -37,13 +37,14 @@ impl Protocol for RealtimeProtocol {
             TransportData::Text(text) => {
                 let s = std::str::from_utf8(text.as_ref())
                     .map_err(|e| ProtocolError::Other(e.to_string()))?;
-                Ok(serde_json::from_str(s)
-                    .map_err(|e| ProtocolError::Json(e))?)
+                Ok(serde_json::from_str(s).map_err(|e| {
+                    // A frame the reader cannot parse is worthless without the frame
+                    // itself: the JSON decoder only says what was wrong with it.
+                    ProtocolError::Other(format!("{}: {}", e, brief_frame(s)))
+                })?)
             }
 
-            TransportData::Binary(_) => {
-                Err(ProtocolError::UnexpectedBinaryData.into())
-            }
+            TransportData::Binary(_) => Err(ProtocolError::UnexpectedBinaryData.into()),
         }
     }
 }

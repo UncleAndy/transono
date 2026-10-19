@@ -6,8 +6,8 @@ use std::{
 use anyhow::Result;
 use hound::{SampleFormat, WavSpec, WavWriter};
 
-use transono::audio::{AudioBuffer, AudioFormat, Endianness, PcmFormat};
 use transono::audio::pipewire::PipeWireWorker;
+use transono::audio::{AudioBuffer, AudioFormat, Endianness, PcmFormat};
 
 fn main() -> Result<()> {
     let format = AudioFormat {
@@ -18,12 +18,7 @@ fn main() -> Result<()> {
 
     let (producer, mut consumer) = AudioBuffer::new(32)?;
 
-    let _worker = PipeWireWorker::spawn_input(
-        producer,
-        format,
-        "capture-smoke".into(),
-        None,
-    )?;
+    let _worker = PipeWireWorker::spawn_input(producer, format, "capture-smoke".into(), None)?;
 
     println!("Recording for 5 seconds...");
 

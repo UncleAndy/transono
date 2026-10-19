@@ -1,15 +1,17 @@
 //! Connection config for the OpenAI Realtime Translations WebSocket API.
 
+use crate::audio::{
+    AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat,
+};
+use crate::core::error::{CoreError, ProtocolError, Result};
+use http::header::AUTHORIZATION;
+use http::{HeaderName, HeaderValue};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
-use http::{HeaderName, HeaderValue};
-use http::header::AUTHORIZATION;
-use serde::{Deserialize, Serialize};
 use symphonia::core::audio::{AudioSpec, Channels, Position};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::handshake::client::Request;
-use crate::audio::{AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat};
-use crate::core::error::{CoreError, ProtocolError, Result};
 
 /// Connection and session defaults for the OpenAI Translations WebSocket API.
 ///
@@ -64,7 +66,11 @@ impl OpenAITranslationConfig {
 
         cfg.api_key = match env::var("OPENAI_API_KEY") {
             Ok(key) => key,
-            Err(_) => return Err(CoreError::Internal("OPENAI_API_KEY environment variable required!".to_string())),
+            Err(_) => {
+                return Err(CoreError::Internal(
+                    "OPENAI_API_KEY environment variable required!".to_string(),
+                ));
+            }
         };
 
         Ok(cfg)
@@ -79,31 +85,23 @@ impl OpenAITranslationConfig {
 
 impl OpenAITranslationConfig {
     pub(crate) fn request(&self) -> Result<Request> {
-        let mut request = format!(
-            "{}?model=gpt-realtime-translate",
-            self.endpoint,
-        )
+        let mut request = format!("{}?model=gpt-realtime-translate", self.endpoint,)
             .into_client_request()
             .map_err(|e| ProtocolError::Other(e.to_string()))?;
 
         {
-
-            let headers = request
-                .headers_mut();
+            let headers = request.headers_mut();
 
             headers.insert(
                 AUTHORIZATION,
-                HeaderValue::from_str(
-                    &format!("Bearer {}", self.api_key)
-                )
+                HeaderValue::from_str(&format!("Bearer {}", self.api_key))
                     .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
             );
 
             if let Some(org) = &self.organization {
                 headers.insert(
                     "OpenAI-Organization",
-                    HeaderValue::from_str(org)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(org).map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
                 );
             }
 
@@ -132,14 +130,9 @@ impl OpenAITranslationConfig {
     pub fn audio_format(&self) -> EncodedAudioFormat {
         EncodedAudioFormat::new(
             AudioContainer::Raw,
-            AudioCodec::Pcm(
-                PcmFormat::I16(Endianness::Little),
-            ),
+            AudioCodec::Pcm(PcmFormat::I16(Endianness::Little)),
             BinaryEncoding::Base64,
-            AudioSpec::new(
-                24_000,
-                Channels::Positioned(Position::FRONT_CENTER),
-            ),
+            AudioSpec::new(24_000, Channels::Positioned(Position::FRONT_CENTER)),
         )
     }
 }

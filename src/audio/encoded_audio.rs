@@ -1,11 +1,11 @@
-use audio_samples::ConvertTo;
-use std::sync::OnceLock;
-use i24::{I24, U24};
-use bytes::Bytes;
-use symphonia::core::audio::{AudioSpec, Position};
-use symphonia::core::audio::Channels::Positioned;
-use crate::audio::{Endianness};
+use crate::audio::Endianness;
 use crate::core::error::{CoreError, Result};
+use audio_samples::ConvertTo;
+use bytes::Bytes;
+use i24::{I24, U24};
+use std::sync::OnceLock;
+use symphonia::core::audio::Channels::Positioned;
+use symphonia::core::audio::{AudioSpec, Position};
 
 /// Encoded audio data with its format information.
 #[derive(Debug, Clone)]
@@ -15,18 +15,12 @@ pub struct EncodedAudio {
 }
 
 impl EncodedAudio {
-    pub(crate) fn new(
-        format: EncodedAudioFormat,
-        data: Bytes
-    ) -> Result<EncodedAudio> {
+    pub(crate) fn new(format: EncodedAudioFormat, data: Bytes) -> Result<EncodedAudio> {
         if !matches!(format.codec(), AudioCodec::Pcm(_)) {
             return Err(CoreError::UnsupportedAudioFormat(format));
         }
 
-        Ok(Self {
-            format,
-            data,
-        })
+        Ok(Self { format, data })
     }
 
     /// Returns the audio container format.
@@ -57,10 +51,8 @@ impl EncodedAudio {
     /// Returns the data as a string if the encoding is Base64.
     pub fn as_str(&self) -> Result<&str> {
         match self.encoding() {
-            BinaryEncoding::Base64 => {
-                std::str::from_utf8(self.data.as_ref())
-                    .map_err(|e| CoreError::Internal(e.to_string()))
-            }
+            BinaryEncoding::Base64 => std::str::from_utf8(self.data.as_ref())
+                .map_err(|e| CoreError::Internal(e.to_string())),
 
             _ => Err(CoreError::Internal("EncodedAudio is not text".to_string())),
         }
@@ -70,8 +62,7 @@ impl EncodedAudio {
         match self.encoding() {
             BinaryEncoding::Base64 => {
                 let bytes = self.data.to_vec();
-                String::from_utf8(bytes)
-                    .map_err(|e| CoreError::Internal(e.to_string()))
+                String::from_utf8(bytes).map_err(|e| CoreError::Internal(e.to_string()))
             }
             _ => Err(CoreError::Internal("EncodedAudio is not text".to_string())),
         }
@@ -104,25 +95,24 @@ impl EncodedAudioFormat {
             spec,
         }
     }
-    
+
     /// Returns the internal audio format used by the library.
     pub fn internal_format() -> Self {
-        INTERNAL_FORMAT.get_or_init(|| {
-            Self {
+        INTERNAL_FORMAT
+            .get_or_init(|| Self {
                 container: AudioContainer::Raw,
                 codec: AudioCodec::Pcm(PcmFormat::F32(Endianness::Little)),
                 encoding: BinaryEncoding::Binary,
-                spec: AudioSpec::new(
-                    48_000,
-                    Positioned(Position::FRONT_CENTER),
-                ),
-            }
-        }).clone()
+                spec: AudioSpec::new(48_000, Positioned(Position::FRONT_CENTER)),
+            })
+            .clone()
     }
 
     /// Initializes the internal audio format. Errors if already initialized.
     pub fn init_internal_format(format: EncodedAudioFormat) -> Result<()> {
-        INTERNAL_FORMAT.set(format).map_err(|_| CoreError::Internal("Internal format already initialized".to_string()))
+        INTERNAL_FORMAT
+            .set(format)
+            .map_err(|_| CoreError::Internal("Internal format already initialized".to_string()))
     }
 
     /// Returns the container type.
@@ -305,17 +295,13 @@ impl PcmFormat {
             }
 
             Self::I64(Endianness::Little) => {
-                let value =
-                    (sample.clamp(-1.0, 1.0) * i64::MAX as f32)
-                        .round() as i64;
+                let value = (sample.clamp(-1.0, 1.0) * i64::MAX as f32).round() as i64;
 
                 out[..8].copy_from_slice(&value.to_le_bytes());
             }
 
             Self::I64(Endianness::Big) => {
-                let value =
-                    (sample.clamp(-1.0, 1.0) * i64::MAX as f32)
-                        .round() as i64;
+                let value = (sample.clamp(-1.0, 1.0) * i64::MAX as f32).round() as i64;
 
                 out[..8].copy_from_slice(&value.to_be_bytes());
             }
@@ -330,67 +316,49 @@ impl PcmFormat {
 
             Self::U16(Endianness::Little) => {
                 let value =
-                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5)
-                        * u16::MAX as f32)
-                        .round() as u16;
+                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5) * u16::MAX as f32).round() as u16;
 
                 out[..2].copy_from_slice(&value.to_le_bytes());
             }
 
             Self::U16(Endianness::Big) => {
                 let value =
-                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5)
-                        * u16::MAX as f32)
-                        .round() as u16;
+                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5) * u16::MAX as f32).round() as u16;
 
                 out[..2].copy_from_slice(&value.to_be_bytes());
             }
 
             Self::U24(endian) => {
-                let value =
-                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5)
-                        * ((1u32 << 24) - 1) as f32)
-                        .round() as u32;
+                let value = (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5) * ((1u32 << 24) - 1) as f32)
+                    .round() as u32;
 
-                write_u24(
-                    U24::wrapping_from_u32(value),
-                    out,
-                    *endian,
-                );
+                write_u24(U24::wrapping_from_u32(value), out, *endian);
             }
 
             Self::U32(Endianness::Little) => {
                 let value =
-                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5)
-                        * u32::MAX as f32)
-                        .round() as u32;
+                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5) * u32::MAX as f32).round() as u32;
 
                 out[..4].copy_from_slice(&value.to_le_bytes());
             }
 
             Self::U32(Endianness::Big) => {
                 let value =
-                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5)
-                        * u32::MAX as f32)
-                        .round() as u32;
+                    (((sample.clamp(-1.0, 1.0) + 1.0) * 0.5) * u32::MAX as f32).round() as u32;
 
                 out[..4].copy_from_slice(&value.to_be_bytes());
             }
 
             Self::U64(Endianness::Little) => {
-                let value =
-                    (((sample.clamp(-1.0, 1.0) as f64 + 1.0) * 0.5)
-                        * u64::MAX as f64)
-                        .round() as u64;
+                let value = (((sample.clamp(-1.0, 1.0) as f64 + 1.0) * 0.5) * u64::MAX as f64)
+                    .round() as u64;
 
                 out[..8].copy_from_slice(&value.to_le_bytes());
             }
 
             Self::U64(Endianness::Big) => {
-                let value =
-                    (((sample.clamp(-1.0, 1.0) as f64 + 1.0) * 0.5)
-                        * u64::MAX as f64)
-                        .round() as u64;
+                let value = (((sample.clamp(-1.0, 1.0) as f64 + 1.0) * 0.5) * u64::MAX as f64)
+                    .round() as u64;
 
                 out[..8].copy_from_slice(&value.to_be_bytes());
             }
@@ -417,41 +385,28 @@ impl PcmFormat {
             //
             // DSD
             //
-            Self::DsdU8
-            | Self::DsdU16(_)
-            | Self::DsdU32(_) => {
+            Self::DsdU8 | Self::DsdU16(_) | Self::DsdU32(_) => {
                 unimplemented!("DSD PCM conversion is not supported");
             }
         }
     }
 
     /// Decodes raw bytes into a single f32 sample according to the format.
-    pub fn decode_sample(
-        &self,
-        input: &[u8],
-    ) -> f32 {
+    pub fn decode_sample(&self, input: &[u8]) -> f32 {
         match self {
             //
             // Signed integers
             //
-            Self::I8 => {
-                (input[0] as i8) as f32 / 127.0
-            }
+            Self::I8 => (input[0] as i8) as f32 / 127.0,
 
             Self::I16(Endianness::Little) => {
-                let value = i16::from_le_bytes([
-                    input[0],
-                    input[1],
-                ]);
+                let value = i16::from_le_bytes([input[0], input[1]]);
 
                 value.convert_to()
             }
 
             Self::I16(Endianness::Big) => {
-                let value = i16::from_be_bytes([
-                    input[0],
-                    input[1],
-                ]);
+                let value = i16::from_be_bytes([input[0], input[1]]);
 
                 value.convert_to()
             }
@@ -463,37 +418,20 @@ impl PcmFormat {
             }
 
             Self::I32(Endianness::Little) => {
-                let value = i32::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ]);
+                let value = i32::from_le_bytes([input[0], input[1], input[2], input[3]]);
 
                 value.convert_to()
             }
 
             Self::I32(Endianness::Big) => {
-                let value = i32::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ]);
+                let value = i32::from_be_bytes([input[0], input[1], input[2], input[3]]);
 
                 value.convert_to()
             }
 
             Self::I64(Endianness::Little) => {
                 let value = i64::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
+                    input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
                 ]);
 
                 (value as f64 / i64::MAX as f64) as f32
@@ -501,14 +439,7 @@ impl PcmFormat {
 
             Self::I64(Endianness::Big) => {
                 let value = i64::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
+                    input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
                 ]);
 
                 (value as f64 / i64::MAX as f64) as f32
@@ -517,24 +448,16 @@ impl PcmFormat {
             //
             // Unsigned integers
             //
-            Self::U8 => {
-                input[0].convert_to()
-            }
+            Self::U8 => input[0].convert_to(),
 
             Self::U16(Endianness::Little) => {
-                let value = u16::from_le_bytes([
-                    input[0],
-                    input[1],
-                ]);
+                let value = u16::from_le_bytes([input[0], input[1]]);
 
                 value as f32 / u16::MAX as f32 * 2.0 - 1.0
             }
 
             Self::U16(Endianness::Big) => {
-                let value = u16::from_be_bytes([
-                    input[0],
-                    input[1],
-                ]);
+                let value = u16::from_be_bytes([input[0], input[1]]);
 
                 value as f32 / u16::MAX as f32 * 2.0 - 1.0
             }
@@ -542,44 +465,24 @@ impl PcmFormat {
             Self::U24(endian) => {
                 let value = read_u24(input, *endian);
 
-                value.to_u32() as f32
-                    / ((1u32 << 24) - 1) as f32
-                    * 2.0
-                    - 1.0
+                value.to_u32() as f32 / ((1u32 << 24) - 1) as f32 * 2.0 - 1.0
             }
 
             Self::U32(Endianness::Little) => {
-                let value = u32::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ]);
+                let value = u32::from_le_bytes([input[0], input[1], input[2], input[3]]);
 
                 value as f32 / u32::MAX as f32 * 2.0 - 1.0
             }
 
             Self::U32(Endianness::Big) => {
-                let value = u32::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ]);
+                let value = u32::from_be_bytes([input[0], input[1], input[2], input[3]]);
 
                 value as f32 / u32::MAX as f32 * 2.0 - 1.0
             }
 
             Self::U64(Endianness::Little) => {
                 let value = u64::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
+                    input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
                 ]);
 
                 (value as f64 / u64::MAX as f64 * 2.0 - 1.0) as f32
@@ -587,14 +490,7 @@ impl PcmFormat {
 
             Self::U64(Endianness::Big) => {
                 let value = u64::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
+                    input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
                 ]);
 
                 (value as f64 / u64::MAX as f64 * 2.0 - 1.0) as f32
@@ -604,88 +500,41 @@ impl PcmFormat {
             // Floating point
             //
             Self::F32(Endianness::Little) => {
-                f32::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ])
+                f32::from_le_bytes([input[0], input[1], input[2], input[3]])
             }
 
             Self::F32(Endianness::Big) => {
-                f32::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                ])
+                f32::from_be_bytes([input[0], input[1], input[2], input[3]])
             }
 
-            Self::F64(Endianness::Little) => {
-                f64::from_le_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
-                ]) as f32
-            }
+            Self::F64(Endianness::Little) => f64::from_le_bytes([
+                input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
+            ]) as f32,
 
-            Self::F64(Endianness::Big) => {
-                f64::from_be_bytes([
-                    input[0],
-                    input[1],
-                    input[2],
-                    input[3],
-                    input[4],
-                    input[5],
-                    input[6],
-                    input[7],
-                ]) as f32
-            }
+            Self::F64(Endianness::Big) => f64::from_be_bytes([
+                input[0], input[1], input[2], input[3], input[4], input[5], input[6], input[7],
+            ]) as f32,
 
             //
             // DSD
             //
-            Self::DsdU8
-            | Self::DsdU16(_)
-            | Self::DsdU32(_) => {
+            Self::DsdU8 | Self::DsdU16(_) | Self::DsdU32(_) => {
                 unimplemented!("DSD PCM conversion is not supported");
             }
         }
     }
 }
 
-
 #[inline]
 fn read_i24(input: &[u8], endian: Endianness) -> I24 {
     match endian {
-        Endianness::Little => {
-            I24::from_le_bytes([
-                input[0],
-                input[1],
-                input[2],
-            ])
-        }
-        Endianness::Big => {
-            I24::from_be_bytes([
-                input[0],
-                input[1],
-                input[2],
-            ])
-        }
+        Endianness::Little => I24::from_le_bytes([input[0], input[1], input[2]]),
+        Endianness::Big => I24::from_be_bytes([input[0], input[1], input[2]]),
     }
 }
 
 #[inline]
-fn write_i24(
-    value: I24,
-    output: &mut [u8],
-    endian: Endianness,
-) {
+fn write_i24(value: I24, output: &mut [u8], endian: Endianness) {
     let bytes = match endian {
         Endianness::Little => value.to_le_bytes(),
         Endianness::Big => value.to_be_bytes(),
@@ -695,34 +544,15 @@ fn write_i24(
 }
 
 #[inline]
-fn read_u24(
-    input: &[u8],
-    endian: Endianness,
-) -> U24 {
+fn read_u24(input: &[u8], endian: Endianness) -> U24 {
     match endian {
-        Endianness::Little => {
-            U24::from_le_bytes([
-                input[0],
-                input[1],
-                input[2],
-            ])
-        }
-        Endianness::Big => {
-            U24::from_be_bytes([
-                input[0],
-                input[1],
-                input[2],
-            ])
-        }
+        Endianness::Little => U24::from_le_bytes([input[0], input[1], input[2]]),
+        Endianness::Big => U24::from_be_bytes([input[0], input[1], input[2]]),
     }
 }
 
 #[inline]
-fn write_u24(
-    value: U24,
-    output: &mut [u8],
-    endian: Endianness,
-) {
+fn write_u24(value: U24, output: &mut [u8], endian: Endianness) {
     let bytes = match endian {
         Endianness::Little => value.to_le_bytes(),
         Endianness::Big => value.to_be_bytes(),
@@ -732,17 +562,7 @@ fn write_u24(
 }
 
 #[cfg(test)]
-const TEST_SAMPLES: &[f32] = &[
-    -1.0,
-    -0.75,
-    -0.5,
-    -0.25,
-    0.0,
-    0.25,
-    0.5,
-    0.75,
-    1.0,
-];
+const TEST_SAMPLES: &[f32] = &[-1.0, -0.75, -0.5, -0.25, 0.0, 0.25, 0.5, 0.75, 1.0];
 
 #[cfg(test)]
 fn roundtrip(format: PcmFormat) {
@@ -751,11 +571,9 @@ fn roundtrip(format: PcmFormat) {
     for &sample in TEST_SAMPLES {
         format.encode_sample(sample, &mut buf);
 
-        let decoded =
-            format.decode_sample(&buf);
+        let decoded = format.decode_sample(&buf);
 
-        let error =
-            (decoded - sample).abs();
+        let error = (decoded - sample).abs();
 
         assert!(
             error < 0.004,

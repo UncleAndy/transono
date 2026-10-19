@@ -1,18 +1,18 @@
-use std::sync::Arc;
+use crate::audio::audio::{Audio, AudioFormat, IntoGenericBuffer};
+use crate::audio::cpal::sample_to_pcm_format;
+use crate::audio::{AudioInput, LatencyStats};
+use crate::core::error::{CoreError, Result};
 use cpal::{
-    traits::{DeviceTrait, StreamTrait},
     BufferSize, Device, SampleFormat, Stream, StreamConfig,
+    traits::{DeviceTrait, StreamTrait},
 };
+use futures_util::StreamExt;
+use futures_util::stream::BoxStream;
+use std::sync::Arc;
 use symphonia::core::audio::{AudioBuffer, AudioSpec, Channels};
 use tokio::sync::mpsc;
 use tokio::sync::mpsc::Receiver;
 use tokio_stream::wrappers::ReceiverStream;
-use futures_util::StreamExt;
-use futures_util::stream::BoxStream;
-use crate::core::error::{CoreError, Result};
-use crate::audio::audio::{Audio, AudioFormat, IntoGenericBuffer};
-use crate::audio::{AudioInput, LatencyStats};
-use crate::audio::cpal::sample_to_pcm_format;
 
 /// Audio input implementation using the CPAL library.
 pub struct AudioInputCpal {
@@ -32,10 +32,7 @@ impl Drop for AudioInputCpal {
 
 impl AudioInputCpal {
     /// Creates a new CPAL audio input for the specified device.
-    pub fn new(
-        device: Device,
-        stats: Arc<LatencyStats>,
-    ) -> Result<Self> {
+    pub fn new(device: Device, stats: Arc<LatencyStats>) -> Result<Self> {
         let (config, sample_format) = select_config_with_fallback(&device)?;
 
         let spec = AudioSpec::new(
@@ -52,38 +49,20 @@ impl AudioInputCpal {
         let (tx, rx) = mpsc::channel(256);
 
         let stream = match sample_format {
+            SampleFormat::F32 => {
+                Self::build_stream::<f32>(&device, &config, spec.clone(), tx, stats.clone())?
+            }
 
-            SampleFormat::F32 =>
-                Self::build_stream::<f32>(
-                    &device,
-                    &config,
-                    spec.clone(),
-                    tx,
-                    stats.clone(),
-                )?,
+            SampleFormat::I16 => {
+                Self::build_stream::<i16>(&device, &config, spec.clone(), tx, stats.clone())?
+            }
 
-            SampleFormat::I16 =>
-                Self::build_stream::<i16>(
-                    &device,
-                    &config,
-                    spec.clone(),
-                    tx,
-                    stats.clone(),
-                )?,
-
-            SampleFormat::U16 =>
-                Self::build_stream::<u16>(
-                    &device,
-                    &config,
-                    spec.clone(),
-                    tx,
-                    stats.clone(),
-                )?,
+            SampleFormat::U16 => {
+                Self::build_stream::<u16>(&device, &config, spec.clone(), tx, stats.clone())?
+            }
 
             _ => {
-                return Err(CoreError::Internal(
-                    "Unsupported sample format".to_string()
-                ));
+                return Err(CoreError::Internal("Unsupported sample format".to_string()));
             }
         };
 
@@ -105,58 +84,52 @@ impl AudioInputCpal {
     ) -> Result<Stream>
     where
         T: cpal::SizedSample
-        + symphonia::core::audio::conv::ConvertibleSample
-        + symphonia::core::audio::conv::FromSample<T>
-        + Send
-        + 'static,
+            + symphonia::core::audio::conv::ConvertibleSample
+            + symphonia::core::audio::conv::FromSample<T>
+            + Send
+            + 'static,
         AudioBuffer<T>: IntoGenericBuffer,
     {
         use symphonia::core::audio::{AudioBuffer, AudioMut};
 
-        let stream = device.build_input_stream::<T, _, _>(
-            *config,
-            move |data: &[T], _| {
+        let stream = device
+            .build_input_stream::<T, _, _>(
+                *config,
+                move |data: &[T], _| {
+                    let frames = data.len() / spec.channels().count();
 
-                let frames =
-                    data.len() / spec.channels().count();
- 
-                if frames == 0 {
-                    return;
-                }
- 
-                let mut buffer =
-                    AudioBuffer::<T>::new(
-                        spec.clone(),
-                        frames,
-                    );
-
-                buffer.render_uninit(Some(frames));
-
-                buffer.copy_from_slice_interleaved::<T, &[T]>(&data);
-
-                let audio =
-                    Audio::new(buffer.into_generic_buffer());
-
-                if sender.is_closed() {
-                    return;
-                }
-
-                match sender.try_send(audio) {
-                    Ok(_) => {}
-                    Err(mpsc::error::TrySendError::Full(_)) => {
-                        stats.inc_dropped_input();
-                    }
-                    Err(mpsc::error::TrySendError::Closed(_)) => {
-                        // линия уже остановлена
+                    if frames == 0 {
                         return;
                     }
-                }
-            },
-            move |err| {
-                eprintln!("capture: {err}");
-            },
-            None,
-        )
+
+                    let mut buffer = AudioBuffer::<T>::new(spec.clone(), frames);
+
+                    buffer.render_uninit(Some(frames));
+
+                    buffer.copy_from_slice_interleaved::<T, &[T]>(&data);
+
+                    let audio = Audio::new(buffer.into_generic_buffer());
+
+                    if sender.is_closed() {
+                        return;
+                    }
+
+                    match sender.try_send(audio) {
+                        Ok(_) => {}
+                        Err(mpsc::error::TrySendError::Full(_)) => {
+                            stats.inc_dropped_input();
+                        }
+                        Err(mpsc::error::TrySendError::Closed(_)) => {
+                            // линия уже остановлена
+                            return;
+                        }
+                    }
+                },
+                move |err| {
+                    eprintln!("capture: {err}");
+                },
+                None,
+            )
             .map_err(|e| CoreError::Cpal(e.to_string()))?;
 
         Ok(stream)
@@ -167,7 +140,7 @@ impl AudioInput for AudioInputCpal {
     #[inline]
     fn stream(&mut self) -> Result<BoxStream<'static, Audio>> {
         let Some(receiver) = self.receiver.take() else {
-            return Err(CoreError::Internal("receiver already taken".to_string()))
+            return Err(CoreError::Internal("receiver already taken".to_string()));
         };
 
         Ok(ReceiverStream::new(receiver).boxed())
@@ -175,13 +148,17 @@ impl AudioInput for AudioInputCpal {
 
     #[inline]
     fn start(&self) -> Result<()> {
-        self.stream.play().map_err(|e| CoreError::Cpal(e.to_string()))?;
+        self.stream
+            .play()
+            .map_err(|e| CoreError::Cpal(e.to_string()))?;
         Ok(())
     }
- 
+
     #[inline]
     fn stop(&self) -> Result<()> {
-        self.stream.pause().map_err(|e| CoreError::Cpal(e.to_string()))?;
+        self.stream
+            .pause()
+            .map_err(|e| CoreError::Cpal(e.to_string()))?;
         Ok(())
     }
 
@@ -201,9 +178,7 @@ fn build_fixed_config(sample_rate: u32, channels: u16) -> StreamConfig {
     StreamConfig {
         channels,
         sample_rate,
-        buffer_size: BufferSize::Fixed(
-            crate::audio::latency_config::latency_frames(sample_rate),
-        ),
+        buffer_size: BufferSize::Fixed(crate::audio::latency_config::latency_frames(sample_rate)),
     }
 }
 
@@ -218,7 +193,9 @@ fn resolve_buffer_size(fixed_accepted: bool, sample_rate: u32) -> BufferSize {
 }
 
 fn select_config(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
-    let cfg = device.default_input_config().map_err(|e| CoreError::Cpal(e.to_string()))?;
+    let cfg = device
+        .default_input_config()
+        .map_err(|e| CoreError::Cpal(e.to_string()))?;
 
     let config = build_fixed_config(cfg.sample_rate(), cfg.channels());
 
@@ -228,7 +205,9 @@ fn select_config(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
 /// Выбирает конфиг устройства, пробуя фиксированный буфер для низкой задержки
 /// и откатываясь на дефолт, если устройство/хост его не принимает.
 fn select_config_with_fallback(device: &Device) -> Result<(StreamConfig, SampleFormat)> {
-    let cfg = device.default_input_config().map_err(|e| CoreError::Cpal(e.to_string()))?;
+    let cfg = device
+        .default_input_config()
+        .map_err(|e| CoreError::Cpal(e.to_string()))?;
     let sample_rate = cfg.sample_rate();
 
     let (mut config, sample_format) = select_config(device)?;
@@ -289,6 +268,9 @@ mod tests {
         assert!(matches!(bs, BufferSize::Default));
 
         // И в другой частоте — дефолт без привязки к latency_frames.
-        assert!(matches!(resolve_buffer_size(false, 16000), BufferSize::Default));
+        assert!(matches!(
+            resolve_buffer_size(false, 16000),
+            BufferSize::Default
+        ));
     }
 }

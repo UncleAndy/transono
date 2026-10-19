@@ -1,14 +1,10 @@
-use std::{
-    env,
-    thread,
-    time::Duration,
-};
+use std::{env, thread, time::Duration};
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use hound::{SampleFormat, WavReader};
 
-use transono::audio::{AudioBuffer, AudioFormat, Endianness, PcmFormat, FRAME_CAPACITY};
 use transono::audio::pipewire::PipeWireWorker;
+use transono::audio::{AudioBuffer, AudioFormat, Endianness, FRAME_CAPACITY, PcmFormat};
 
 fn main() -> Result<()> {
     let filename = env::args()
@@ -23,10 +19,7 @@ fn main() -> Result<()> {
 
     println!(
         "{} Hz, {} channels, {} bits, {:?}",
-        spec.sample_rate,
-        spec.channels,
-        spec.bits_per_sample,
-        spec.sample_format,
+        spec.sample_rate, spec.channels, spec.bits_per_sample, spec.sample_format,
     );
 
     let format = AudioFormat {
@@ -37,12 +30,7 @@ fn main() -> Result<()> {
 
     let (mut producer, consumer) = AudioBuffer::new(32)?;
 
-    let _worker = PipeWireWorker::spawn_output(
-        consumer,
-        format,
-        "wav-smoke".into(),
-        None,
-    )?;
+    let _worker = PipeWireWorker::spawn_output(consumer, format, "wav-smoke".into(), None)?;
 
     match (spec.sample_format, spec.bits_per_sample) {
         (SampleFormat::Float, 32) => {

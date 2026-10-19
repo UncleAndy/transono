@@ -1,7 +1,7 @@
 use std::process;
 
 #[cfg(target_os = "linux")]
-use anyhow::{anyhow, Result};
+use anyhow::{Result, anyhow};
 #[cfg(target_os = "linux")]
 use clap::Parser;
 #[cfg(target_os = "linux")]
@@ -79,7 +79,9 @@ fn main() -> Result<()> {
             if let Some(lang) = cli.language {
                 (lang, false)
             } else {
-                return Err(anyhow!("Укажите язык для запуска: transonovirt start <lang>"));
+                return Err(anyhow!(
+                    "Укажите язык для запуска: transonovirt start <lang>"
+                ));
             }
         }
         lang => (lang.to_string(), false),
@@ -114,9 +116,16 @@ fn main() -> Result<()> {
         file.read_to_string(&mut pid_str)?;
         if let Ok(pid) = pid_str.trim().parse::<i32>() {
             // Check if process exists
-            if let Ok(process) = process::Command::new("ps").arg("-p").arg(pid.to_string()).output() {
+            if let Ok(process) = process::Command::new("ps")
+                .arg("-p")
+                .arg(pid.to_string())
+                .output()
+            {
                 if process.status.success() {
-                    println!("Виртуальные устройства для языка {} уже запущены (PID: {})", language, pid);
+                    println!(
+                        "Виртуальные устройства для языка {} уже запущены (PID: {})",
+                        language, pid
+                    );
                     return Ok(());
                 }
             }
@@ -147,12 +156,17 @@ fn main() -> Result<()> {
     // From here on we are in the background (child process)
     let names = VirtualAudioDevices::names(&language);
 
-            pipewire::init();
-            let main_loop = MainLoopRc::new(None).map_err(|e| anyhow!("Не удалось создать Main Loop: {}", e))?;
-            let context = ContextRc::new(&main_loop, None).map_err(|e| anyhow!("Не удалось создать Context: {}", e))?;
-            let _core = context.connect_rc(None).map_err(|e| anyhow!("Не удалось подключиться к Core: {}", e))?;
+    pipewire::init();
+    let main_loop =
+        MainLoopRc::new(None).map_err(|e| anyhow!("Не удалось создать Main Loop: {}", e))?;
+    let context = ContextRc::new(&main_loop, None)
+        .map_err(|e| anyhow!("Не удалось создать Context: {}", e))?;
+    let _core = context
+        .connect_rc(None)
+        .map_err(|e| anyhow!("Не удалось подключиться к Core: {}", e))?;
 
-            let dev1_args = format!("\
+    let dev1_args = format!(
+        "\
                 node.passive = true \
                 capture.props = {{ \
                     node.name = \"{}\" \
@@ -174,15 +188,16 @@ fn main() -> Result<()> {
                     audio.rate = 48000 \
                     audio.position = \"FL,FR\" \
                 }}",
-                names.from_meeting_speaker_out,
-                names.from_meeting_speaker_out,
-                names.internal_from_meeting_microphone_in,
-                names.internal_from_meeting_microphone_in,
-                names.internal_from_meeting_microphone_in,
-                names.from_meeting_speaker_out,
-            );
+        names.from_meeting_speaker_out,
+        names.from_meeting_speaker_out,
+        names.internal_from_meeting_microphone_in,
+        names.internal_from_meeting_microphone_in,
+        names.internal_from_meeting_microphone_in,
+        names.from_meeting_speaker_out,
+    );
 
-            let dev2_args = format!("\
+    let dev2_args = format!(
+        "\
                 capture.props = {{ \
                     node.name = \"{}\" \
                     node.description = \"{}\" \
@@ -206,42 +221,42 @@ fn main() -> Result<()> {
                     audio.rate = 48000 \
                     audio.position = \"FL,FR\" \
                 }}",
-                names.internal_to_meeting_speaker_out,
-                names.internal_to_meeting_speaker_out,
-                names.to_meeting_microphone_in,
-                names.to_meeting_microphone_in,
-            );
+        names.internal_to_meeting_speaker_out,
+        names.internal_to_meeting_speaker_out,
+        names.to_meeting_microphone_in,
+        names.to_meeting_microphone_in,
+    );
 
-            let _dev1_module = unsafe {
-                let name = CString::new("libpipewire-module-loopback").unwrap();
-                let args = CString::new(dev1_args).unwrap();
-                pipewire::sys::pw_context_load_module(
-                    context.as_raw_ptr(),
-                    name.as_ptr(),
-                    args.as_ptr(),
-                    std::ptr::null_mut(),
-                )
-            };
-            if _dev1_module.is_null() {
-                return Err(anyhow!("Не удалось создать Устройство 1"));
-            }
+    let _dev1_module = unsafe {
+        let name = CString::new("libpipewire-module-loopback").unwrap();
+        let args = CString::new(dev1_args).unwrap();
+        pipewire::sys::pw_context_load_module(
+            context.as_raw_ptr(),
+            name.as_ptr(),
+            args.as_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if _dev1_module.is_null() {
+        return Err(anyhow!("Не удалось создать Устройство 1"));
+    }
 
-            let _dev2_module = unsafe {
-                let name = CString::new("libpipewire-module-loopback").unwrap();
-                let args = CString::new(dev2_args).unwrap();
-                pipewire::sys::pw_context_load_module(
-                    context.as_raw_ptr(),
-                    name.as_ptr(),
-                    args.as_ptr(),
-                    std::ptr::null_mut(),
-                )
-            };
-            if _dev2_module.is_null() {
-                return Err(anyhow!("Не удалось создать Устройство 2"));
-            }
+    let _dev2_module = unsafe {
+        let name = CString::new("libpipewire-module-loopback").unwrap();
+        let args = CString::new(dev2_args).unwrap();
+        pipewire::sys::pw_context_load_module(
+            context.as_raw_ptr(),
+            name.as_ptr(),
+            args.as_ptr(),
+            std::ptr::null_mut(),
+        )
+    };
+    if _dev2_module.is_null() {
+        return Err(anyhow!("Не удалось создать Устройство 2"));
+    }
 
-            // Running main loop will block until process exits
-            main_loop.run();
+    // Running main loop will block until process exits
+    main_loop.run();
 
-            Ok(())
+    Ok(())
 }

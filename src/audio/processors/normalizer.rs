@@ -1,5 +1,5 @@
-use crate::audio::processor::DspProcessor;
 use crate::audio::pcm_audio::PcmAudio;
+use crate::audio::processor::DspProcessor;
 use crate::core::error::Result;
 
 /// Strategy for audio normalization.
@@ -58,7 +58,7 @@ impl Normalizer {
 impl DspProcessor for Normalizer {
     fn process(&mut self, pcm: &mut PcmAudio) -> Result<bool> {
         let channels = pcm.channel_count();
-        
+
         // We want a global gain across all channels to preserve stereo image
         let mut global_gain = 1.0;
         let mut max_observed_peak = 0.0f32;
@@ -113,14 +113,20 @@ mod tests {
 
     fn create_test_pcm(channels: usize, frames: usize, data: Vec<f32>) -> PcmAudio {
         let internal_spec = crate::audio::EncodedAudioFormat::internal_format().spec();
-        let spec = AudioSpec::new(internal_spec.rate(), if channels == 1 {
-            Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER)
-        } else if channels == 2 {
-            Channels::Positioned(symphonia::core::audio::Position::FRONT_LEFT | symphonia::core::audio::Position::FRONT_RIGHT)
-        } else {
-            Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER) // Fallback for tests
-        });
-        
+        let spec = AudioSpec::new(
+            internal_spec.rate(),
+            if channels == 1 {
+                Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER)
+            } else if channels == 2 {
+                Channels::Positioned(
+                    symphonia::core::audio::Position::FRONT_LEFT
+                        | symphonia::core::audio::Position::FRONT_RIGHT,
+                )
+            } else {
+                Channels::Positioned(symphonia::core::audio::Position::FRONT_CENTER) // Fallback for tests
+            },
+        );
+
         let mut pcm = PcmAudio::new(spec, frames);
         pcm.data = data;
         pcm
@@ -131,15 +137,15 @@ mod tests {
         // Input: max peak is 0.5. Target: 1.0. Gain should be 2.0.
         let data = vec![0.1, 0.5, -0.3, 0.2];
         let mut pcm = create_test_pcm(1, 4, data);
-        
+
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Peak,
             target_level: 1.0,
         };
         let mut normalizer = Normalizer::new(config);
-        
+
         normalizer.process(&mut pcm).unwrap();
-        
+
         assert_eq!(pcm.data[1], 1.0);
         assert_eq!(pcm.data[0], 0.2);
         assert_eq!(pcm.data[2], -0.6);
@@ -152,18 +158,18 @@ mod tests {
         // Left should become 0.2, Right should become 1.0.
         let data = vec![
             0.1, 0.0, // Left channel
-            0.5, 0.0  // Right channel
+            0.5, 0.0, // Right channel
         ];
         let mut pcm = create_test_pcm(2, 2, data);
-        
+
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Peak,
             target_level: 1.0,
         };
         let mut normalizer = Normalizer::new(config);
-        
+
         normalizer.process(&mut pcm).unwrap();
-        
+
         assert_eq!(pcm.data[0], 0.2);
         assert_eq!(pcm.data[2], 1.0);
     }
@@ -174,15 +180,15 @@ mod tests {
         // Target: 1.0. Gain should be 2.0.
         let data = vec![0.5, 0.5];
         let mut pcm = create_test_pcm(1, 2, data);
-        
+
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Rms,
             target_level: 1.0,
         };
         let mut normalizer = Normalizer::new(config);
-        
+
         normalizer.process(&mut pcm).unwrap();
-        
+
         assert_eq!(pcm.data[0], 1.0);
         assert_eq!(pcm.data[1], 1.0);
     }
@@ -193,15 +199,15 @@ mod tests {
         // Target: 0.7071. Gain should be 1.0.
         let data = vec![1.0, 0.0];
         let mut pcm = create_test_pcm(1, 2, data);
-        
+
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Rms,
             target_level: 0.70710678,
         };
         let mut normalizer = Normalizer::new(config);
-        
+
         normalizer.process(&mut pcm).unwrap();
-        
+
         assert!((pcm.data[0] - 1.0).abs() < 1e-6);
         assert!((pcm.data[1] - 0.0).abs() < 1e-6);
     }
@@ -210,15 +216,15 @@ mod tests {
     fn test_normalization_silence() {
         let data = vec![0.0, 0.0, 0.0];
         let mut pcm = create_test_pcm(1, 3, data);
-        
+
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Peak,
             target_level: 1.0,
         };
         let mut normalizer = Normalizer::new(config);
-        
+
         normalizer.process(&mut pcm).unwrap();
-        
+
         // Should remain silence, no NaN or Inf
         assert_eq!(pcm.data, vec![0.0, 0.0, 0.0]);
     }
@@ -227,10 +233,10 @@ mod tests {
     fn test_empty_buffer() {
         let data = vec![];
         let mut pcm = create_test_pcm(1, 0, data);
-        
+
         let config = NormalizerConfig::default();
         let mut normalizer = Normalizer::new(config);
-        
+
         let result = normalizer.process(&mut pcm);
         assert!(result.is_ok());
     }

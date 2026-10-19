@@ -1,9 +1,9 @@
 //! Capture-side device abstraction ([`AudioInput`]).
 
-use std::sync::Arc;
-use futures_util::stream::BoxStream;
 use crate::audio::{Audio, AudioFormat, LatencyStats};
 use crate::core::error::Result;
+use futures_util::stream::BoxStream;
+use std::sync::Arc;
 
 /// Audio capture endpoint that yields a stream of [`Audio`] chunks.
 ///

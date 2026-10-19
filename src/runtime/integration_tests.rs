@@ -34,10 +34,7 @@ fn test_format() -> AudioFormat {
 fn audio_with_samples(format: &AudioFormat, samples: Vec<f32>) -> Audio {
     let frames = samples.len() / format.channels as usize;
     let mut pcm = PcmAudio::new(
-        AudioSpec::new(
-            format.sample_rate,
-            Channels::Discrete(format.channels),
-        ),
+        AudioSpec::new(format.sample_rate, Channels::Discrete(format.channels)),
         frames,
     );
     pcm.data = samples;
@@ -83,7 +80,11 @@ impl AudioInput for MockInput {
 async fn splitter_rtrb_broadcasts_to_all_outputs() {
     let fmt = test_format();
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(fmt.clone(), 32, Box::new(MockInput::new(fmt.clone(), hw_rx)));
+    let mut splitter = AudioSplitter::new(
+        fmt.clone(),
+        32,
+        Box::new(MockInput::new(fmt.clone(), hw_rx)),
+    );
     let mut out1 = splitter.create_output_rtrb();
     let mut out2 = splitter.create_output_rtrb();
     splitter.start_rtrb();
@@ -156,7 +157,11 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
     let ch = fmt.channels as usize;
 
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(fmt.clone(), 32, Box::new(MockInput::new(fmt.clone(), hw_rx)));
+    let mut splitter = AudioSplitter::new(
+        fmt.clone(),
+        32,
+        Box::new(MockInput::new(fmt.clone(), hw_rx)),
+    );
     let out_translate = splitter.create_output_rtrb();
     let mut out_original = splitter.create_output_rtrb();
 
@@ -172,7 +177,8 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
     let (virt_tx, virt_rx) = mpsc::channel(32);
     let virt_out = SenderPort::new(fmt.clone(), virt_tx);
     let _link_tr = AudioLink::new_link_rtrb(fmt.clone(), 32, out_translate, Box::new(to_mixer_tx));
-    let _link_virt = AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let _link_virt =
+        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);
@@ -198,14 +204,20 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
                 // => total 0.9, clamped stays 0.9). Either way every sample must be in range.
                 for &s in pcm.data.iter() {
                     assert!(s.abs() <= 1.0 + 1e-6, "sample out of range: {s}");
-                    assert!((s - 0.3).abs() < 1e-6 || (s - 0.9).abs() < 1e-6, "unexpected mix: {s}");
+                    assert!(
+                        (s - 0.3).abs() < 1e-6 || (s - 0.9).abs() < 1e-6,
+                        "unexpected mix: {s}"
+                    );
                 }
                 got_frames += 1;
             }
             _ => break,
         }
     }
-    assert!(got_frames >= 3, "virt-mic received too few frames via rtrb graph");
+    assert!(
+        got_frames >= 3,
+        "virt-mic received too few frames via rtrb graph"
+    );
 }
 
 /// The original must flow to the virtual mic promptly and NOT wait for a late,
@@ -219,8 +231,11 @@ async fn full_graph_rtrb_original_independent_of_late_translation() {
 
     // Original path: real mic -> splitter -> original out (leader).
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter =
-        AudioSplitter::new(fmt.clone(), 32, Box::new(MockInput::new(fmt.clone(), hw_rx)));
+    let mut splitter = AudioSplitter::new(
+        fmt.clone(),
+        32,
+        Box::new(MockInput::new(fmt.clone(), hw_rx)),
+    );
     let mut out_original = splitter.create_output_rtrb();
 
     // Translation path: a SEPARATE feed into the mixer (models the OpenAI
@@ -236,7 +251,8 @@ async fn full_graph_rtrb_original_independent_of_late_translation() {
 
     let (virt_tx, virt_rx) = mpsc::channel(64);
     let virt_out = SenderPort::new(fmt.clone(), virt_tx);
-    let _link_virt = AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let _link_virt =
+        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);

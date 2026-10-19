@@ -1,6 +1,6 @@
+use cpal::traits::{DeviceTrait, HostTrait};
 use std::num::ParseIntError;
 use std::process::Command;
-use cpal::traits::{DeviceTrait, HostTrait};
 
 use crate::core::error::{CoreError, Result};
 use crate::ctl::backend::{Backend, DeviceSet, DeviceState, DeviceStatus, DoctorReport};
@@ -11,7 +11,7 @@ pub struct PipewireBackend;
 impl PipewireBackend {
     /// Creates a new PipeWire backend.
     pub fn new() -> Result<PipewireBackend> {
-        Ok(Self{})
+        Ok(Self {})
     }
 }
 
@@ -92,7 +92,10 @@ impl Backend for PipewireBackend {
 
         result.push(DeviceStatus {
             name: devices.internal_from_meeting_microphone_in.clone(),
-            state: if has_device(inputs.iter().cloned(), &devices.internal_from_meeting_microphone_in) {
+            state: if has_device(
+                inputs.iter().cloned(),
+                &devices.internal_from_meeting_microphone_in,
+            ) {
                 DeviceState::Present
             } else {
                 DeviceState::Missing
@@ -101,7 +104,10 @@ impl Backend for PipewireBackend {
 
         result.push(DeviceStatus {
             name: devices.internal_to_meeting_speaker_out.clone(),
-            state: if has_device(outputs.iter().cloned(), &devices.internal_to_meeting_speaker_out) {
+            state: if has_device(
+                outputs.iter().cloned(),
+                &devices.internal_to_meeting_speaker_out,
+            ) {
                 DeviceState::Present
             } else {
                 DeviceState::Missing
@@ -148,12 +154,10 @@ impl VirtualAudioDevices {
     pub fn create(lang: &str) -> Result<Self> {
         let to_pair = create_pair(lang, "ToMeeting", HiddenDevice::Output)?;
         let from_pair = create_pair(lang, "FromMeeting", HiddenDevice::Input)?;
-        Ok(
-            Self {
-                to: to_pair.clone(),
-                from: from_pair.clone(),
-            }
-        )
+        Ok(Self {
+            to: to_pair.clone(),
+            from: from_pair.clone(),
+        })
     }
 
     /// Returns the names of virtual devices for a specific language.
@@ -161,17 +165,13 @@ impl VirtualAudioDevices {
         let lang = lang.to_uppercase();
 
         DeviceSet {
-            to_meeting_microphone_in:
-            format!("Translator.{lang}.ToMeeting.Microphone"),
+            to_meeting_microphone_in: format!("Translator.{lang}.ToMeeting.Microphone"),
 
-            internal_to_meeting_speaker_out:
-            format!("___internal.not_use.{lang}_out"),
+            internal_to_meeting_speaker_out: format!("___internal.not_use.{lang}_out"),
 
-            from_meeting_speaker_out:
-            format!("Translator.{lang}.FromMeeting.Speaker"),
+            from_meeting_speaker_out: format!("Translator.{lang}.FromMeeting.Speaker"),
 
-            internal_from_meeting_microphone_in:
-            format!("___internal.not_use.{lang}_in"),
+            internal_from_meeting_microphone_in: format!("___internal.not_use.{lang}_in"),
         }
     }
 
@@ -182,13 +182,15 @@ impl VirtualAudioDevices {
             .output();
 
         if !output.is_ok() {
-            return Err(CoreError::Internal("failed to execute 'pactl list short modules'".to_string()));
+            return Err(CoreError::Internal(
+                "failed to execute 'pactl list short modules'".to_string(),
+            ));
         };
 
         let stdout = String::from_utf8(output.unwrap().stdout);
         let stdout = match stdout {
             Ok(stdout) => stdout,
-            Err(e) => return Err(CoreError::Internal(e.to_string()))
+            Err(e) => return Err(CoreError::Internal(e.to_string())),
         };
 
         // Сначала собираем id, потом удаляем.
@@ -244,17 +246,13 @@ impl VirtualAudioDevices {
     /// Returns the device set for this instance.
     pub fn device_set(&self) -> DeviceSet {
         DeviceSet {
-            to_meeting_microphone_in:
-            self.to.input_name.clone(),
+            to_meeting_microphone_in: self.to.input_name.clone(),
 
-            from_meeting_speaker_out:
-            self.from.output_name.clone(),
+            from_meeting_speaker_out: self.from.output_name.clone(),
 
-            internal_to_meeting_speaker_out:
-            self.to.output_name.clone(),
+            internal_to_meeting_speaker_out: self.to.output_name.clone(),
 
-            internal_from_meeting_microphone_in:
-            self.from.input_name.clone(),
+            internal_from_meeting_microphone_in: self.from.input_name.clone(),
         }
     }
 }
@@ -264,7 +262,11 @@ enum HiddenDevice {
     Output,
 }
 
-fn create_pair(lang: &str, prefix: &str, hide_device: HiddenDevice) -> Result<VirtualAudioDevicePair> {
+fn create_pair(
+    lang: &str,
+    prefix: &str,
+    hide_device: HiddenDevice,
+) -> Result<VirtualAudioDevicePair> {
     let lang = lang.to_lowercase();
 
     let sink_name = format!("translator_{lang}_{prefix}_speaker");
@@ -287,10 +289,7 @@ fn create_pair(lang: &str, prefix: &str, hide_device: HiddenDevice) -> Result<Vi
         "module-null-sink",
         &[
             ("sink_name", &sink_name),
-            (
-                "sink_properties",
-                sink_properties,
-            ),
+            ("sink_properties", sink_properties),
         ],
     )?;
 
@@ -310,10 +309,7 @@ fn create_pair(lang: &str, prefix: &str, hide_device: HiddenDevice) -> Result<Vi
         &[
             ("master", &format!("{sink_name}.monitor")),
             ("source_name", &source_name),
-            (
-                "source_properties",
-                sink_properties,
-            ),
+            ("source_properties", sink_properties),
         ],
     )?;
 
@@ -335,16 +331,21 @@ fn load_module(module: &str, args: &[(&str, &str)]) -> Result<u32> {
         cmd.arg(format!("{k}={v}"));
     }
 
-    let out = cmd.output()
+    let out = cmd
+        .output()
         .map_err(|e| CoreError::Internal(e.to_string()))?;
 
     if !out.status.success() {
-        return Err(CoreError::Internal(format!("{}", String::from_utf8_lossy(&out.stderr))));
+        return Err(CoreError::Internal(format!(
+            "{}",
+            String::from_utf8_lossy(&out.stderr)
+        )));
     }
 
     let res = String::from_utf8(out.stdout)
         .map_err(|e| CoreError::Internal(e.to_string()))?
-        .trim().parse()
+        .trim()
+        .parse()
         .map_err(|e: ParseIntError| CoreError::Internal(e.to_string()))?;
 
     Ok(res)
@@ -358,20 +359,21 @@ fn unload_module(id: u32) -> Result<()> {
         .map_err(|e| CoreError::Internal(e.to_string()))?;
 
     if !status.success() {
-        return Err(CoreError::Internal("pactl unload-module failed".to_string()));
+        return Err(CoreError::Internal(
+            "pactl unload-module failed".to_string(),
+        ));
     }
 
     Ok(())
 }
 
-fn has_device<I>(
-    devices: I,
-    name: &str,
-) -> bool
+fn has_device<I>(devices: I, name: &str) -> bool
 where
     I: IntoIterator<Item = cpal::Device>,
 {
-    devices
-        .into_iter()
-        .any(|d| d.description().map(|d| d.to_string() == name).unwrap_or(false))
+    devices.into_iter().any(|d| {
+        d.description()
+            .map(|d| d.to_string() == name)
+            .unwrap_or(false)
+    })
 }

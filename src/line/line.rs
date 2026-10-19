@@ -1,14 +1,17 @@
 //! [`TranslationLine`]: one capture→provider→playback speech-translation stream.
 
-use tokio_util::sync::CancellationToken;
 use std::sync::Arc;
+use tokio_util::sync::CancellationToken;
 
-use tokio::sync::mpsc;
-use crate::audio::{Processor, AudioInput, AudioOutput, Pipelines, LatencyStats, Pipeline, AudioFormat, AudioPipeline};
-use crate::core::provider::{Provider, ProviderSession};
-use crate::line::LineState;
+use crate::audio::{
+    AudioFormat, AudioInput, AudioOutput, AudioPipeline, LatencyStats, Pipeline, Pipelines,
+    Processor,
+};
 use crate::core::error::{CoreError, Result};
+use crate::core::provider::{Provider, ProviderSession};
 use crate::core::session_event::SessionEvent;
+use crate::line::LineState;
+use tokio::sync::mpsc;
 
 /// Single capture→provider→playback translation stream.
 ///
@@ -98,13 +101,11 @@ impl<P: Provider> TranslationLine<P> {
     /// # Errors
     ///
     /// Returns [`CoreError::Internal`] if the line is already [`LineState::Running`].
-    pub fn add_input_processor(
-        &mut self,
-        processor: Processor,
-    ) -> Result<()>
-    {
+    pub fn add_input_processor(&mut self, processor: Processor) -> Result<()> {
         if self.state == LineState::Running {
-            return Err(CoreError::Internal("TranslationLine is running".to_string()));
+            return Err(CoreError::Internal(
+                "TranslationLine is running".to_string(),
+            ));
         }
 
         if let Some(pipelines) = self.pipelines.as_mut() {
@@ -118,33 +119,27 @@ impl<P: Provider> TranslationLine<P> {
     ///
     /// When the line is [`LineState::Running`], the failure from
     /// [`Self::add_input_processor`] is logged via `eprintln!` and ignored.
-    pub fn with_input_proc(
-        &mut self,
-        processor: Processor,
-    ) -> &mut Self {
+    pub fn with_input_proc(&mut self, processor: Processor) -> &mut Self {
         if let Err(e) = self.add_input_processor(processor) {
             eprintln!("Can not add input processor to line: {}", e);
         }
- 
+
         self
     }
 
     /// Replace the entire capture pipeline.
     ///
     /// No-ops (after `eprintln!`) when the line is [`LineState::Running`].
-    pub fn with_input_pipeline(
-        &mut self,
-        pipeline: Box<dyn Pipeline>
-    ) -> &mut Self {
+    pub fn with_input_pipeline(&mut self, pipeline: Box<dyn Pipeline>) -> &mut Self {
         if self.state == LineState::Running {
             eprintln!("TranslationLine is running");
             return self;
         }
- 
+
         if let Some(pipelines) = self.pipelines.as_mut() {
             pipelines.input = pipeline;
         }
- 
+
         self
     }
 
@@ -153,13 +148,11 @@ impl<P: Provider> TranslationLine<P> {
     /// # Errors
     ///
     /// Returns [`CoreError::Internal`] if the line is already [`LineState::Running`].
-    pub fn add_output_processor(
-        &mut self,
-        processor: Processor,
-    ) -> Result<()>
-    {
+    pub fn add_output_processor(&mut self, processor: Processor) -> Result<()> {
         if self.state == LineState::Running {
-            return Err(CoreError::Internal("TranslationLine is running".to_string()));
+            return Err(CoreError::Internal(
+                "TranslationLine is running".to_string(),
+            ));
         }
 
         if let Some(pipelines) = self.pipelines.as_mut() {
@@ -176,7 +169,9 @@ impl<P: Provider> TranslationLine<P> {
     /// Returns [`CoreError::Internal`] if the line is already [`LineState::Running`].
     pub fn clear_input_processors(&mut self) -> Result<()> {
         if self.state == LineState::Running {
-            return Err(CoreError::Internal("TranslationLine is running".to_string()));
+            return Err(CoreError::Internal(
+                "TranslationLine is running".to_string(),
+            ));
         }
 
         if let Some(pipelines) = self.pipelines.as_mut() {
@@ -193,7 +188,9 @@ impl<P: Provider> TranslationLine<P> {
     /// Returns [`CoreError::Internal`] if the line is already [`LineState::Running`].
     pub fn clear_output_processors(&mut self) -> Result<()> {
         if self.state == LineState::Running {
-            return Err(CoreError::Internal("TranslationLine is running".to_string()));
+            return Err(CoreError::Internal(
+                "TranslationLine is running".to_string(),
+            ));
         }
 
         if let Some(pipelines) = self.pipelines.as_mut() {
@@ -207,10 +204,7 @@ impl<P: Provider> TranslationLine<P> {
     ///
     /// When the line is [`LineState::Running`], the failure from
     /// [`Self::add_output_processor`] is logged via `eprintln!` and ignored.
-    pub fn with_output_proc(
-        &mut self,
-        processor: Processor,
-    ) -> &mut Self {
+    pub fn with_output_proc(&mut self, processor: Processor) -> &mut Self {
         if let Err(e) = self.add_output_processor(processor) {
             eprintln!("Can not add output processor to line: {}", e);
         }
@@ -221,26 +215,21 @@ impl<P: Provider> TranslationLine<P> {
     /// Replace the entire playback pipeline.
     ///
     /// No-ops (after `eprintln!`) when the line is [`LineState::Running`].
-    pub fn with_output_pipeline(
-        &mut self,
-        pipeline: Box<dyn Pipeline>
-    ) -> &mut Self {
+    pub fn with_output_pipeline(&mut self, pipeline: Box<dyn Pipeline>) -> &mut Self {
         if self.state == LineState::Running {
             eprintln!("TranslationLine is running");
             return self;
         }
- 
+
         if let Some(pipelines) = self.pipelines.as_mut() {
             pipelines.output = pipeline;
         }
- 
+
         self
     }
 
     /// Current lifecycle state.
-    pub fn state(
-        &self,
-    ) -> LineState {
+    pub fn state(&self) -> LineState {
         self.state
     }
 
@@ -274,16 +263,32 @@ impl<P: Provider> TranslationLine<P> {
     /// Returns [`CoreError::Internal`] if audio input/output is missing, or
     /// pipeline construction fails for the negotiated formats.
     pub fn auto_configure(&mut self) -> Result<()> {
-        let input_format = self.audio_input.as_ref().map(|i| i.format()).ok_or_else(|| CoreError::Internal("audio input missing".to_string()))?;
-        let output_format = self.audio_output.as_ref().map(|o| o.format()).ok_or_else(|| CoreError::Internal("audio output missing".to_string()))?;
+        let input_format = self
+            .audio_input
+            .as_ref()
+            .map(|i| i.format())
+            .ok_or_else(|| CoreError::Internal("audio input missing".to_string()))?;
+        let output_format = self
+            .audio_output
+            .as_ref()
+            .map(|o| o.format())
+            .ok_or_else(|| CoreError::Internal("audio output missing".to_string()))?;
         let provider_format = AudioFormat::from(self.provider.audio_format());
 
         // Configure Input Pipeline: HW -> Provider
-        let input_pipeline = AudioPipeline::new_input_pipeline(self.latency_stats.clone(), input_format, provider_format)?;
+        let input_pipeline = AudioPipeline::new_input_pipeline(
+            self.latency_stats.clone(),
+            input_format,
+            provider_format,
+        )?;
         self.with_input_pipeline(input_pipeline);
 
         // Configure Output Pipeline: Provider -> HW
-        let output_pipeline = AudioPipeline::new_output_pipeline(self.latency_stats.clone(), provider_format, output_format)?;
+        let output_pipeline = AudioPipeline::new_output_pipeline(
+            self.latency_stats.clone(),
+            provider_format,
+            output_format,
+        )?;
         self.with_output_pipeline(output_pipeline);
 
         Ok(())
@@ -305,17 +310,16 @@ impl<P: Provider> TranslationLine<P> {
         }
 
         self.cancel.cancel();
- 
+
         if let Some(task) = self.session_task.take() {
-            let res = task.await
-                .map_err(|e| {
-                    if e.is_panic() {
-                        CoreError::Internal("session task panicked".to_string())
-                    } else {
-                        CoreError::Internal(format!("session task error: {}", e))
-                    }
-                })?;
- 
+            let res = task.await.map_err(|e| {
+                if e.is_panic() {
+                    CoreError::Internal("session task panicked".to_string())
+                } else {
+                    CoreError::Internal(format!("session task error: {}", e))
+                }
+            })?;
+
             match res {
                 Ok(pipelines) => {
                     self.pipelines = Some(pipelines);
@@ -329,9 +333,9 @@ impl<P: Provider> TranslationLine<P> {
         }
 
         self.stop_audio()?;
- 
+
         self.state = LineState::Stopped;
- 
+
         Ok(())
     }
 
@@ -381,27 +385,22 @@ impl<P: Provider> TranslationLine<P> {
         input.start()?;
         self.audio_input = Some(input);
 
-        let pipelines = self
-            .pipelines
-            .take()
-            .expect("pipelines missing");
+        let pipelines = self.pipelines.take().expect("pipelines missing");
 
-        self.session_task = Some(
-            session.spawn(
-                input_stream,
-                playback_sink,
-                pipelines,
-                self.cancel.clone(),
-                self.event_tx.clone(),
-            )
-        );
+        self.session_task = Some(session.spawn(
+            input_stream,
+            playback_sink,
+            pipelines,
+            self.cancel.clone(),
+            self.event_tx.clone(),
+        ));
 
         self.state = LineState::Running;
- 
+
         Ok(())
     }
 }
- 
+
 impl<P: Provider> Drop for TranslationLine<P> {
     fn drop(&mut self) {
         self.cancel.cancel();

@@ -1,16 +1,15 @@
-use anyhow::{anyhow, Context, Result};
+use anyhow::{Context, Result, anyhow};
 use futures_util::StreamExt;
 
-use transono::audio::{AudioInput, AudioFormat, PipeWireInput, PcmAudio, DspProcessor};
 use transono::audio::diagnost::wav_dump::WavDump;
+use transono::audio::{AudioFormat, AudioInput, DspProcessor, PcmAudio, PipeWireInput};
 use transono::ctl::create_backend;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let language = "en";
 
-    let backend = create_backend()
-        .context("failed to create backend")?;
+    let backend = create_backend().context("failed to create backend")?;
 
     backend.init(language)?;
 
@@ -23,9 +22,7 @@ async fn main() -> Result<()> {
         virt.internal_from_meeting_microphone_in
     );
 
-    let node_id = find_node_by_name(
-        &virt.internal_from_meeting_microphone_in,
-    )?
+    let node_id = find_node_by_name(&virt.internal_from_meeting_microphone_in)?
         .ok_or_else(|| anyhow!("PipeWire node not found"))?;
 
     //
@@ -36,9 +33,7 @@ async fn main() -> Result<()> {
     let format = AudioFormat {
         sample_rate: 48_000,
         channels: 2,
-        sample_format: transono::audio::PcmFormat::F32(
-            transono::audio::Endianness::Little,
-        ),
+        sample_format: transono::audio::PcmFormat::F32(transono::audio::Endianness::Little),
     };
 
     let mut input = PipeWireInput::new(
@@ -51,10 +46,7 @@ async fn main() -> Result<()> {
 
     let mut pcm = PcmAudio::new(format.spec(), 0);
 
-    let mut wav = WavDump::new(
-        "capture.wav",
-        format.spec(),
-    )?;
+    let mut wav = WavDump::new("capture.wav", format.spec())?;
 
     println!("Recording...");
     println!("Press Ctrl+C to stop.\n");
@@ -80,8 +72,8 @@ async fn main() -> Result<()> {
 }
 
 fn find_node_by_name(name: &str) -> Result<Option<u32>> {
-    use transono::audio::{AudioDeviceFactory, AudioDeviceId};
     use transono::audio::pipewire::device::PipeWireDeviceFactory;
+    use transono::audio::{AudioDeviceFactory, AudioDeviceId};
 
     let factory = PipeWireDeviceFactory;
     let devices = factory.enumerate_devices()?;

@@ -1,15 +1,17 @@
 //! Connection config for the OpenAI Realtime WebSocket API.
 
+use http::header::AUTHORIZATION;
+use http::{HeaderName, HeaderValue};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::env;
-use http::{HeaderName, HeaderValue};
-use http::header::AUTHORIZATION;
-use serde::{Deserialize, Serialize};
 use symphonia::core::audio::{AudioSpec, Channels, Position};
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::handshake::client::Request;
 
-use crate::audio::{AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat};
+use crate::audio::{
+    AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat,
+};
 use crate::core::error::{CoreError, ProtocolError, Result};
 use crate::providers::openai::realtime::protocol::{OutputModality, TurnDetection};
 
@@ -86,7 +88,11 @@ impl OpenAIRealtimeConfig {
 
         cfg.api_key = match env::var("OPENAI_API_KEY") {
             Ok(key) => key,
-            Err(_) => return Err(CoreError::Internal("OPENAI_API_KEY environment variable required!".to_string())),
+            Err(_) => {
+                return Err(CoreError::Internal(
+                    "OPENAI_API_KEY environment variable required!".to_string(),
+                ));
+            }
         };
 
         cfg.endpoint = "wss://api.openai.com/v1/realtime".to_string();
@@ -107,7 +113,7 @@ impl OpenAIRealtimeConfig {
     }
 
     /// Replace turn-detection settings used in `session.update`.
-    pub fn with_turn_mode (&mut self, mode: TurnDetection) -> &mut Self {
+    pub fn with_turn_mode(&mut self, mode: TurnDetection) -> &mut Self {
         self.turn_mode = mode;
         self
     }
@@ -158,32 +164,23 @@ impl OpenAIRealtimeConfig {
 
 impl OpenAIRealtimeConfig {
     pub(crate) fn request(&self) -> Result<Request> {
-        let mut request = format!(
-            "{}?model={}",
-            self.endpoint,
-            self.model,
-        )
+        let mut request = format!("{}?model={}", self.endpoint, self.model,)
             .into_client_request()
             .map_err(|e| ProtocolError::Other(e.to_string()))?;
 
         {
-
-            let headers = request
-                .headers_mut();
+            let headers = request.headers_mut();
 
             headers.insert(
                 AUTHORIZATION,
-                HeaderValue::from_str(
-                    &format!("Bearer {}", self.api_key)
-                )
+                HeaderValue::from_str(&format!("Bearer {}", self.api_key))
                     .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
             );
 
             if let Some(org) = &self.organization {
                 headers.insert(
                     "OpenAI-Organization",
-                    HeaderValue::from_str(org)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(org).map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
                 );
             }
 
@@ -212,20 +209,15 @@ impl OpenAIRealtimeConfig {
     pub fn audio_format(&self) -> EncodedAudioFormat {
         EncodedAudioFormat::new(
             AudioContainer::Raw,
-            AudioCodec::Pcm(
-                PcmFormat::I16(Endianness::Little),
-            ),
+            AudioCodec::Pcm(PcmFormat::I16(Endianness::Little)),
             BinaryEncoding::Base64,
-            AudioSpec::new(
-                24_000,
-                Channels::Positioned(Position::FRONT_CENTER),
-            ),
+            AudioSpec::new(24_000, Channels::Positioned(Position::FRONT_CENTER)),
         )
     }
 }
 
 /// High-level turn-taking mode for Realtime sessions.
-#[derive(Debug,Clone, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub enum TurnMode {
     /// Client commits turns manually (`input_audio_buffer.commit` / `response.create`).
     Manual,
@@ -243,8 +235,7 @@ impl TurnMode {
     pub fn turn_detection(&self) -> Option<TurnDetection> {
         match self {
             TurnMode::Manual => None,
-            TurnMode::ServerVad =>
-                Some(TurnDetection::server_vad()),
+            TurnMode::ServerVad => Some(TurnDetection::server_vad()),
         }
     }
 }

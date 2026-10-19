@@ -2,11 +2,10 @@ use std::{thread, time::Duration};
 
 use anyhow::Result;
 
-use transono::audio::{AudioBuffer, AudioFormat, Endianness, PcmFormat};
 use transono::audio::pipewire::PipeWireWorker;
+use transono::audio::{AudioBuffer, AudioFormat, Endianness, PcmFormat};
 
 fn main() -> Result<()> {
-
     println!("Starting PipeWire echo test...");
 
     let format = AudioFormat {
@@ -19,20 +18,10 @@ fn main() -> Result<()> {
     let (producer, consumer) = AudioBuffer::new(32)?;
 
     // Захват с микрофона.
-    let _capture = PipeWireWorker::spawn_input(
-        producer,
-        format,
-        "echo-input".into(),
-        None,
-    )?;
+    let _capture = PipeWireWorker::spawn_input(producer, format, "echo-input".into(), None)?;
 
     // Вывод в колонки.
-    let _playback = PipeWireWorker::spawn_output(
-        consumer,
-        format,
-        "echo-output".into(),
-        None,
-    )?;
+    let _playback = PipeWireWorker::spawn_output(consumer, format, "echo-output".into(), None)?;
 
     println!("Echo is running.");
     println!("Speak into the microphone. Press Ctrl+C to exit.");

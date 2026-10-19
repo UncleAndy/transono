@@ -3,9 +3,7 @@ use cpal::traits::DeviceTrait;
 use std::sync::Arc;
 use tokio::signal;
 
-use transono::audio::{
-    AudioDevicesCpal, AudioInputCpal, AudioOutputCpal, LatencyStats,
-};
+use transono::audio::{AudioDevicesCpal, AudioInputCpal, AudioOutputCpal, LatencyStats};
 use transono::line::TranslationLine;
 use transono::providers::openai::realtime::{OpenAIRealtimeConfig, OpenAIRealtimeProvider};
 
@@ -69,12 +67,7 @@ async fn main() -> Result<()> {
     let output = AudioOutputCpal::new(playback, stats.clone())?;
 
     // TranslationLine
-    let mut line = TranslationLine::new(
-        provider,
-        Box::new(input),
-        Box::new(output),
-        stats,
-    ).await?;
+    let mut line = TranslationLine::new(provider, Box::new(input), Box::new(output), stats).await?;
 
     println!("Run...");
 

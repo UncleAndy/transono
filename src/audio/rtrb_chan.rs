@@ -8,8 +8,8 @@
 //! `rtrb` 0.3 has no built-in `close()`, so an `Arc<AtomicBool>` carries the
 //! "producer is done" signal shared between the two halves.
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use rtrb::{Consumer, Producer, RingBuffer};
 

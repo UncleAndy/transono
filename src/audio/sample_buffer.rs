@@ -71,25 +71,17 @@ impl<T: Copy> SampleBuffer<T> {
     }
 
     /// Reserves space at the end of the buffer and returns a mutable slice.
-    pub fn reserve_append(
-        &mut self,
-        count: usize,
-    ) -> &mut [T]
+    pub fn reserve_append(&mut self, count: usize) -> &mut [T]
     where
-        T: Default
+        T: Default,
     {
         let start = self.data.len();
 
-        self.data.resize(
-            start + count,
-            T::default(),
-        );
+        self.data.resize(start + count, T::default());
 
         &mut self.data[start..]
     }
 }
-
-
 
 impl<T: Copy> Default for SampleBuffer<T> {
     fn default() -> Self {

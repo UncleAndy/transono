@@ -1,5 +1,7 @@
+use crate::audio::{
+    AudioCodec, AudioDecoder, AudioEncoder, EncodedAudio, EncodedAudioFormat, PcmAudio, PcmFormat,
+};
 use crate::core::error::{CoreError, Result};
-use crate::audio::{AudioCodec, AudioDecoder, AudioEncoder, EncodedAudio, EncodedAudioFormat, PcmAudio, PcmFormat};
 
 /// Encoder for PCM audio that outputs raw binary data.
 pub struct PcmBinaryEncoder {
@@ -8,18 +10,10 @@ pub struct PcmBinaryEncoder {
 }
 
 impl PcmBinaryEncoder {
-    pub(crate) fn new(
-        format: &EncodedAudioFormat,
-    ) -> Result<Self> {
+    pub(crate) fn new(format: &EncodedAudioFormat) -> Result<Self> {
         let pcm_format = match format.codec() {
             AudioCodec::Pcm(format) => format,
-            _ => {
-                return Err(
-                    CoreError::UnsupportedAudioFormat(
-                        format.clone(),
-                    )
-                )
-            }
+            _ => return Err(CoreError::UnsupportedAudioFormat(format.clone())),
         };
 
         Ok(Self {
@@ -34,43 +28,26 @@ impl AudioEncoder for PcmBinaryEncoder {
         &self.format
     }
 
-    fn encode(
-        &mut self,
-        audio: &PcmAudio,
-    ) -> Result<EncodedAudio> {
+    fn encode(&mut self, audio: &PcmAudio) -> Result<EncodedAudio> {
         let mut data = Vec::new();
 
         self.encode_bytes(audio, &mut data)?;
- 
-        EncodedAudio::new(
-            self.format.clone(),
-            data.into(),
-        )
+
+        EncodedAudio::new(self.format.clone(), data.into())
     }
 
-    fn encode_bytes(
-        &mut self,
-        pcm: &PcmAudio,
-        output: &mut Vec<u8>,
-    ) -> Result<()> {
+    fn encode_bytes(&mut self, pcm: &PcmAudio, output: &mut Vec<u8>) -> Result<()> {
         let sample_size = self.pcm_format.sample_size();
 
         output.clear();
 
-        output.resize(
-            pcm.frames()
-                * pcm.channel_count()
-                * sample_size,
-            0,
-        );
+        output.resize(pcm.frames() * pcm.channel_count() * sample_size, 0);
 
         let mut offset = 0;
 
         for &sample in &pcm.data {
-            self.pcm_format.encode_sample(
-                sample,
-                &mut output[offset..offset + sample_size],
-            );
+            self.pcm_format
+                .encode_sample(sample, &mut output[offset..offset + sample_size]);
 
             offset += sample_size;
         }
@@ -86,18 +63,10 @@ pub struct PcmBinaryDecoder {
 }
 
 impl PcmBinaryDecoder {
-    pub(crate) fn new(
-        format: &EncodedAudioFormat,
-    ) -> Result<Self> {
+    pub(crate) fn new(format: &EncodedAudioFormat) -> Result<Self> {
         let pcm_format = match format.codec() {
             AudioCodec::Pcm(format) => format,
-            _ => {
-                return Err(
-                    CoreError::UnsupportedAudioFormat(
-                        format.clone(),
-                    )
-                )
-            }
+            _ => return Err(CoreError::UnsupportedAudioFormat(format.clone())),
         };
 
         Ok(Self {
@@ -112,17 +81,11 @@ impl AudioDecoder for PcmBinaryDecoder {
         &self.format
     }
 
-    fn decode(
-        &mut self,
-        encoded: &EncodedAudio,
-    ) -> Result<PcmAudio> {
+    fn decode(&mut self, encoded: &EncodedAudio) -> Result<PcmAudio> {
         self.decode_bytes(encoded.bytes())
     }
 
-    fn decode_bytes(
-        &mut self,
-        bytes: &[u8],
-    ) -> Result<PcmAudio> {
+    fn decode_bytes(&mut self, bytes: &[u8]) -> Result<PcmAudio> {
         let sample_size = self.pcm_format.sample_size();
 
         let channels = self.format.spec().channels().count();
@@ -133,17 +96,14 @@ impl AudioDecoder for PcmBinaryDecoder {
 
         let frames = samples / channels;
 
-        let mut pcm = PcmAudio::new(
-            self.format.spec().clone(),
-            frames,
-        );
+        let mut pcm = PcmAudio::new(self.format.spec().clone(), frames);
 
         let mut offset = 0;
 
         for sample in &mut pcm.data {
-            *sample = self.pcm_format.decode_sample(
-                &bytes[offset..offset + sample_size],
-            );
+            *sample = self
+                .pcm_format
+                .decode_sample(&bytes[offset..offset + sample_size]);
 
             offset += sample_size;
         }

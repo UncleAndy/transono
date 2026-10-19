@@ -37,10 +37,7 @@ pub trait AudioDeviceFactory {
     ///
     /// Returns a [`crate::core::error::CoreError`] if a requested device is
     /// missing or cannot be opened.
-    fn open_hardware(
-        &self,
-        config: &HardwareDeviceConfig,
-    ) -> Result<AudioDevices>;
+    fn open_hardware(&self, config: &HardwareDeviceConfig) -> Result<AudioDevices>;
 
     /// Create a virtual device pair (e.g. for meeting-app bridging).
     ///
@@ -48,10 +45,7 @@ pub trait AudioDeviceFactory {
     ///
     /// Returns a [`crate::core::error::CoreError`] if the virtual device
     /// cannot be created on the host.
-    fn create_virtual(
-        &self,
-        config: &VirtualDeviceConfig,
-    ) -> Result<AudioDevices>;
+    fn create_virtual(&self, config: &VirtualDeviceConfig) -> Result<AudioDevices>;
 }
 
 /// Parameters for creating a virtual audio device.

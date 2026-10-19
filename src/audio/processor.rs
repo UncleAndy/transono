@@ -1,13 +1,13 @@
-use std::time::Duration;
 use crate::audio::diagnost::indicator::Indicator;
 use crate::audio::diagnost::wav_dump::WavDump;
 use crate::audio::processors::channel_converter::ChannelConverter;
-use crate::audio::processors::denoiser::Denoiser;
-use crate::audio::processors::resampler::Resampler;
 use crate::audio::processors::compressor::Compressor;
+use crate::audio::processors::denoiser::Denoiser;
 use crate::audio::processors::normalizer::Normalizer;
+use crate::audio::processors::resampler::Resampler;
 use crate::audio::{Audio, PcmAudio};
 use crate::core::error::{CoreError, Result};
+use std::time::Duration;
 
 /// A wrapper for various audio and DSP processors.
 ///
@@ -53,7 +53,9 @@ impl Processor {
         match self {
             Self::Identity(p) => AudioProcessor::process(p, audio),
             Self::Pipeline(p) => AudioProcessor::process(p.as_mut(), audio),
-            _ => Err(CoreError::Processing("Expected AudioProcessor, got DSP processor".to_string())),
+            _ => Err(CoreError::Processing(
+                "Expected AudioProcessor, got DSP processor".to_string(),
+            )),
         }
     }
 
@@ -81,7 +83,9 @@ impl Processor {
             Self::Pipeline(p) => DspProcessor::process(p.as_mut(), pcm),
             Self::IndicatorDiag(p) => DspProcessor::process(p, pcm),
             Self::WavDumpDiag(p) => DspProcessor::process(p, pcm),
-            Self::Identity(_) => Err(CoreError::Processing("Expected DSP processor, got Audio processor".to_string())),
+            Self::Identity(_) => Err(CoreError::Processing(
+                "Expected DSP processor, got Audio processor".to_string(),
+            )),
         }
     }
 

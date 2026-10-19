@@ -6,8 +6,8 @@
 //! over time, the current name is the primary `rename` and the legacy name is
 //! kept as a `serde(alias)` so older deployments keep working.
 
+use crate::providers::openai::error::ApiErrorBody;
 use serde::Deserialize;
-use crate::providers::openai::error::OpenAiError;
 
 /// Server → client Realtime events decoded from JSON text frames.
 ///
@@ -130,7 +130,7 @@ pub enum ProtocolEvent {
     #[serde(rename = "error")]
     Error {
         /// OpenAI error body.
-        error: OpenAiError,
+        error: ApiErrorBody,
     },
 
     /// Any other server event type not modeled here.
@@ -202,6 +202,30 @@ mod tests {
         }
     }
 
+    /// The error body is a map of several keys; a payload modelled as an enum would
+    /// fail to decode it and hide what the server said.
+    #[test]
+    fn test_deserialize_error_event() {
+        let json = r#"{
+            "type": "error",
+            "event_id": "event_7",
+            "error": {
+                "type": "server_error",
+                "code": "server_error",
+                "message": "The server had an error while processing your request",
+                "param": null
+            }
+        }"#;
+        let event: ProtocolEvent = serde_json::from_str(json).expect("error event must decode");
+        match event {
+            ProtocolEvent::Error { error } => {
+                assert_eq!(error.code.as_deref(), Some("server_error"));
+                assert!(error.summary().contains("The server had an error"));
+            }
+            other => panic!("expected Error, got {:?}", other),
+        }
+    }
+
     /// Legacy event name must still deserialize (backward compatibility).
     #[test]
     fn test_deserialize_legacy_response_text_delta_alias() {
@@ -234,7 +258,10 @@ mod tests {
             ProtocolEvent::ResponseOutputAudioTranscriptDelta { delta } => {
                 assert_eq!(delta, "Hello");
             }
-            other => panic!("expected ResponseOutputAudioTranscriptDelta, got {:?}", other),
+            other => panic!(
+                "expected ResponseOutputAudioTranscriptDelta, got {:?}",
+                other
+            ),
         }
     }
 

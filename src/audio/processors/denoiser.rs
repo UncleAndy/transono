@@ -112,7 +112,8 @@ impl DspProcessor for Denoiser {
         if self.channels != pcm.channel_count() {
             return Err(CoreError::Internal(format!(
                 "Denoiser channel count mismatch: expected {}, got {}",
-                self.channels, pcm.channel_count()
+                self.channels,
+                pcm.channel_count()
             )));
         }
 

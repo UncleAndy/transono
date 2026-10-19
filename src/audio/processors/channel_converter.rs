@@ -17,18 +17,11 @@ impl ChannelConverter {
     /// # Arguments
     ///
     /// * `output_channels` - The target channel configuration (e.g., mono or stereo).
-    pub fn new(
-        output_channels: Channels,
-    ) -> Self {
-        Self {
-            output_channels,
-        }
+    pub fn new(output_channels: Channels) -> Self {
+        Self { output_channels }
     }
 
-    fn stereo_to_mono(
-        &mut self,
-        pcm: &mut PcmAudio,
-    ) {
+    fn stereo_to_mono(&mut self, pcm: &mut PcmAudio) {
         let frames = pcm.frames();
 
         for i in 0..frames {
@@ -41,10 +34,7 @@ impl ChannelConverter {
         pcm.set_channel_layout(self.output_channels.clone());
     }
 
-    fn mono_to_stereo(
-        &mut self,
-        pcm: &mut PcmAudio,
-    ) {
+    fn mono_to_stereo(&mut self, pcm: &mut PcmAudio) {
         let frames = pcm.frames();
         pcm.data.extend_from_within(0..frames);
         pcm.set_channel_layout(self.output_channels.clone());
@@ -52,19 +42,10 @@ impl ChannelConverter {
 }
 
 impl DspProcessor for ChannelConverter {
-    fn process(
-        &mut self,
-        pcm: &mut PcmAudio,
-    ) -> Result<bool> {
-
-        match (
-            pcm.channel_count(),
-            self.output_channels.count(),
-        ) {
+    fn process(&mut self, pcm: &mut PcmAudio) -> Result<bool> {
+        match (pcm.channel_count(), self.output_channels.count()) {
             (1, 1) | (2, 2) => {
-                pcm.set_channel_layout(
-                    self.output_channels.clone(),
-                );
+                pcm.set_channel_layout(self.output_channels.clone());
             }
 
             (2, 1) => {
@@ -76,9 +57,10 @@ impl DspProcessor for ChannelConverter {
             }
 
             (from, to) => {
-                return Err(CoreError::Internal(
-                    format!("unsupported channel conversion: {} -> {}", from, to)
-                ));
+                return Err(CoreError::Internal(format!(
+                    "unsupported channel conversion: {} -> {}",
+                    from, to
+                )));
             }
         }
 
@@ -93,10 +75,7 @@ mod tests {
     use symphonia::core::audio::{AudioSpec, Channels};
 
     fn stereo_pcm(ch0: f32, ch1: f32, frames: usize) -> PcmAudio {
-        let mut pcm = PcmAudio::new(
-            AudioSpec::new(48000, Channels::Discrete(2)),
-            frames,
-        );
+        let mut pcm = PcmAudio::new(AudioSpec::new(48000, Channels::Discrete(2)), frames);
         for i in 0..frames {
             pcm.data[i] = ch0;
             pcm.data[frames + i] = ch1;
@@ -105,10 +84,7 @@ mod tests {
     }
 
     fn mono_pcm(v: f32, frames: usize) -> PcmAudio {
-        let mut pcm = PcmAudio::new(
-            AudioSpec::new(48000, Channels::Discrete(1)),
-            frames,
-        );
+        let mut pcm = PcmAudio::new(AudioSpec::new(48000, Channels::Discrete(1)), frames);
         for i in 0..frames {
             pcm.data[i] = v;
         }
@@ -125,7 +101,12 @@ mod tests {
         assert_eq!(pcm.channel_count(), 1);
         assert_eq!(pcm.frames(), 16);
         for i in 0..16 {
-            assert!((pcm.data[i] - 0.5).abs() < 1e-6, "sample {} = {}", i, pcm.data[i]);
+            assert!(
+                (pcm.data[i] - 0.5).abs() < 1e-6,
+                "sample {} = {}",
+                i,
+                pcm.data[i]
+            );
         }
     }
 
@@ -136,7 +117,12 @@ mod tests {
         let mut conv = ChannelConverter::new(Channels::Discrete(1));
         assert!(conv.process(&mut pcm).unwrap());
         for i in 0..8 {
-            assert!((pcm.data[i] - 0.3).abs() < 1e-6, "sample {} = {}", i, pcm.data[i]);
+            assert!(
+                (pcm.data[i] - 0.3).abs() < 1e-6,
+                "sample {} = {}",
+                i,
+                pcm.data[i]
+            );
         }
     }
 
@@ -151,8 +137,18 @@ mod tests {
         assert_eq!(pcm.frames(), 12);
         assert_eq!(pcm.data.len(), 24);
         for i in 0..12 {
-            assert!((pcm.data[i] - 0.7).abs() < 1e-6, "ch0[{}] = {}", i, pcm.data[i]);
-            assert!((pcm.data[12 + i] - 0.7).abs() < 1e-6, "ch1[{}] = {}", i, pcm.data[12 + i]);
+            assert!(
+                (pcm.data[i] - 0.7).abs() < 1e-6,
+                "ch0[{}] = {}",
+                i,
+                pcm.data[i]
+            );
+            assert!(
+                (pcm.data[12 + i] - 0.7).abs() < 1e-6,
+                "ch1[{}] = {}",
+                i,
+                pcm.data[12 + i]
+            );
         }
     }
 
@@ -162,8 +158,18 @@ mod tests {
         let mut conv = ChannelConverter::new(Channels::Discrete(2));
         assert!(conv.process(&mut pcm).unwrap());
         for i in 0..10 {
-            assert!((pcm.data[i] - 0.3).abs() < 1e-6, "ch0[{}] = {}", i, pcm.data[i]);
-            assert!((pcm.data[10 + i] - 0.9).abs() < 1e-6, "ch1[{}] = {}", i, pcm.data[10 + i]);
+            assert!(
+                (pcm.data[i] - 0.3).abs() < 1e-6,
+                "ch0[{}] = {}",
+                i,
+                pcm.data[i]
+            );
+            assert!(
+                (pcm.data[10 + i] - 0.9).abs() < 1e-6,
+                "ch1[{}] = {}",
+                i,
+                pcm.data[10 + i]
+            );
         }
     }
 }

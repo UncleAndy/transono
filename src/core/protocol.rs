@@ -21,18 +21,12 @@ pub trait Protocol: Send + Sync + 'static {
     /// # Errors
     ///
     /// Returns protocol errors if encoding fails.
-    fn encode(
-        &self,
-        command: &Self::Command,
-    ) -> Result<TransportData>;
+    fn encode(&self, command: &Self::Command) -> Result<TransportData>;
 
     /// Deserialize a transport payload into a domain event.
     ///
     /// # Errors
     ///
     /// Returns protocol errors if the payload is invalid or unexpected.
-    fn decode(
-        &self,
-        data: TransportData,
-    ) -> Result<Self::Event>;
+    fn decode(&self, data: TransportData) -> Result<Self::Event>;
 }
