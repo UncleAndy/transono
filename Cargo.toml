@@ -1,6 +1,6 @@
 [package]
 name = "transono"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2024"
 authors = ["Andrey Velikoredchanin"]
 license = "MIT OR Apache-2.0"
@@ -41,12 +41,16 @@ crossterm = { version = "0.28", features = ["event-stream"] }
 dirs = "6.0"
 cookie-factory = "0.3.3"
 bytemuck = "1.25.0"
-daemonize = "0.5"
 
 # Linux-only dependencies: the PipeWire backend of transono and the PipeWire
 # host of cpal. On macOS cpal uses CoreAudio and the pipewire module is not
 # compiled at all (see src/audio/mod.rs).
+#
+# daemonize is a Unix crate: it calls getpwnam, setuid and dup2 through libc, so
+# it does not build on Windows at all. It is needed only by transonovirt, whose
+# daemon mode is Linux-only too.
 [target.'cfg(target_os = "linux")'.dependencies]
+daemonize = "0.5"
 cpal = { version = "0.18", features = ["pipewire", "realtime"] }
 pipewire = "0.10"
 libspa-sys = "0.10"
