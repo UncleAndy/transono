@@ -1,0 +1,155 @@
+Documentation index: https://learn.microsoft.com/llms.txt
+
+				 Table of contents
+
+				Exit editor mode
+
+			Ask Learn
+
+			Ask Learn
+
+			Reading mode
+
+			Table of contents
+
+			Read in English
+
+			Add
+
+			Add to Plans
+
+			Edit
+
+					Copy Markdown
+
+					Print
+
+						Note
+
+						Access to this page requires authorization. You can try signing in or changing directories.
+
+						Access to this page requires authorization. You can try changing directories.
+
+# What is speech translation?
+
+			Feedback
+
+						Summarize this article for me
+
+In this article, you learn about the benefits and capabilities of translation with Azure Speech in Foundry Tools. The Speech service supports real-time, multi-language speech to speech and speech to text translation of audio streams.
+
+By using the Speech SDK or Speech CLI, you can give your applications, tools, and devices access to source transcriptions and translation outputs for the provided audio. Interim transcription and translation results are returned as speech is detected, and the final results can be converted into synthesized speech.
+
+For a list of languages supported for speech translation, see Language and voice support.
+
+Tip
+
+Go to the Speech Studio to quickly test and translate speech into other languages of your choice with low latency.
+
+## Core features
+
+The core features of speech translation include:
+
+- Real-time speech translation
+
+- Live Interpreter
+
+## Real-time speech translation (standard)
+
+Speech translation uses one standard API for real-time translation with text output, audio output, or both.
+
+Use the standard speech translation API when you want to send an input audio stream in a specified source language and return translated text, synthesized speech, or both in your specified target language.
+
+## Live Interpreter
+
+Live Interpreter is part of real-time speech translation and provides a more full-featured experience than the standard API for conversational scenarios. It continuously identifies the language being spoken without requiring you to set an input language and delivers low latency speech-to-speech translation in a natural voice that preserves the speaker's style and tone.
+
+Live Interpreter includes advanced capabilities such as:
+
+- Unspecified input language. Receive audio in a wide range of languages without setting expected input language.
+
+- Language switching. Handle multiple spoken languages in the same session without restarting.
+
+- Bring your own voice (BYO voice). Use personal voice with Live Interpreter for real-time speech-to-speech translation.
+
+Important
+
+The Live Interpreter API supports both prebuilt voices and your own personal voice for speech output. To use your personal voice, first apply for personal voice access.
+
+Some use cases for Live Interpreter include:
+
+- Personal interpretation: Real-time interpretation on phones and smart devices, including earbuds and AI glasses.
+
+- Contact centers: Multilingual interpretation for customer service and agent assist scenarios.
+
+- International meetings: Help participants who speak different languages communicate naturally in the same conversation.
+
+For a list of supported source and target languages, including languages supported by the LLM-based Live Interpreter, see speech translation languages.
+
+For more information, see Live Interpreter sample code, and speech translation samples on GitHub.
+
+### Multiple target languages translation
+
+In scenarios where you want output in multiple languages, the Speech service directly offers the ability for you to translate the input language into two target languages. This enables you to receive two outputs and share these translations to a wider audience in a single API call. If more output languages are required, you can create a multi-service resource or use separate translation services.
+
+If you need translation into more than two target languages, you need to either Create a Foundry resource or utilize separate translation services for more languages beyond the second. If you choose to call the speech translation service with a multi-service resource, note that translation fees apply for each language beyond the second, based on the character count of the translation.
+
+To calculate the applied translation fee, see Azure Translator in Foundry Tools pricing.
+
+### Multiple target languages translation pricing
+
+It's important to note that the speech translation service operates in real-time, and the intermediate speech results are translated to generate intermediate translation results. Therefore, the actual translation amount is greater than the input audio's tokens. You're charged for the speech to text transcription and the text translation for each target language.
+
+For example, let's say that you want text translations from a one-hour audio file to three target languages. If the initial speech to text transcription contains 10,000 characters, you might be charged $2.80.
+
+Warning
+
+The prices in this example are for illustrative purposes only. See the Azure Speech pricing and Translator pricing for the most up-to-date pricing information.
+
+The previous example price of $2.80 was calculated by combining the speech to text transcription and the text translation costs. Here's how the calculation was done:
+
+- The speech translation list price is $2.50 per hour, covering up to 2 target languages. The price is used as an example of how to calculate costs. See Standard > Speech translation > Standard in the Azure Speech pricing table for the most up-to-date pricing information.
+
+- The cost for the third language translation is 30 cents in this example. The translation list price is $10 per million characters. Since the audio file contains 10,000 characters, the translation cost is $10 * 10,000 / 1,000,000 * 3 = $0.3. The number "3" in this equation represents a weighting coefficient of intermediate traffic, which might vary depending on the languages involved. The price is used as an example of how to calculate costs. See Standard > Standard translation > Text translation in the Translator pricing table for the most up-to-date pricing information.
+
+## Get started
+
+As your first step, try the speech translation quickstart. The speech translation service is available via the Speech SDK and the Speech CLI.
+
+You find Speech SDK speech to text and translation samples on GitHub. These samples cover common scenarios, such as reading audio from a file or stream, continuous and single-shot recognition and translation, and working with custom models.
+
+## Next steps
+
+- Try the speech translation quickstart
+
+- Install the Speech SDK
+
+- Install the Speech CLI
+
+## Feedback
+
+					Was this page helpful?
+
+						Yes
+
+						No
+
+							No
+
+								Need help with this topic?
+
+								Want to try using Ask Learn to clarify or guide you through this topic?
+
+			Ask Learn
+
+			Ask Learn
+
+				 Suggest a fix?
+
+##
+				Additional resources
+
+-
+
+				Last updated on
+		2026-11-10

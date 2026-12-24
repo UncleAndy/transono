@@ -1,0 +1,168 @@
+# Connecting
+URL: /omnio/connecting
+
+Create and authenticate an Omnio interaction with a client-side or server-side connection.
+
+Omnio supports two connection methods: client-side and server-side. The methods differ in how interactions are created, authenticated, and connected.
+
+|                         | Client-side connection | Server-side connection |
+| ----------------------- | ---------------------- | ---------------------- |
+| Connection              | Browser or app         | Application backend    |
+| Authentication          | Temporary API key      | Project API key        |
+| Interaction creation    | REST API               | WebSocket message      |
+| Audio streaming         | Client ↔ Soniox        | Backend ↔ Soniox       |
+| Function tool execution | Client                 | Backend                |
+
+***
+
+## Client-side connection \[#server-creates-client-connects]
+
+The backend creates and configures the interaction, while the client connects directly to Soniox using a temporary API key.
+
+### Connection flow
+
+1. The backend authorizes the user and calls [Create interaction](/api-reference/interactions/create_interaction) with the interaction configuration and project API key.
+2. Soniox returns [`interaction_id`](/api-reference/interactions/create_interaction#201.interaction_id), [`ws_url`](/api-reference/interactions/create_interaction#201.ws_url), [`temp_api_key`](/api-reference/interactions/create_interaction#201.temp_api_key), and [`expires_at`](/api-reference/interactions/create_interaction#201.expires_at).
+3. The backend stores `interaction_id` and returns `ws_url` and `temp_api_key` to the client.
+4. The client establishes a WebSocket connection. Soniox sends [`interaction_ready`](/api-reference/interactions/websocket-api#interaction_ready), and the conversation begins.
+5. After the interaction ends, the backend [deletes](/omnio/managing-interactions#deleting-interactions) the interaction once it no longer needs to resume it or read its transcript. Stored interactions count toward the [stored interactions limit](/omnio/limits-and-quotas#limits).
+
+```python title="Backend"
+import os
+import requests
+
+resp = requests.post(
+    "https://api.soniox.com/v1/interactions",
+    headers={"Authorization": f"Bearer {os.environ['SONIOX_API_KEY']}"},
+    json={
+        "model": "omnio-v1",
+        "voice": "Emma",
+        "instructions": "You are the booking assistant inside the Elm Street Dental app. ...",
+        "opening": {"mode": "agent"},
+        "typing_enabled": True,
+        "user_events_enabled": True,
+        "client_reference_id": "user_8812",
+    },
+)
+resp.raise_for_status()
+interaction = resp.json()
+
+# Return these two values to the client.
+ws_url, temp_api_key = interaction["ws_url"], interaction["temp_api_key"]
+```
+
+```js title="Client"
+const { ws_url, temp_api_key } = await fetch("/api/start-conversation", { method: "POST" })
+  .then((r) => r.json());
+
+const ws = new WebSocket(ws_url, ["soniox-api-key", temp_api_key]);
+```
+
+This connection method is supported by the [Node SDK](/sdk/node-SDK/omnio/interactions) on the backend and the [React SDK](/sdk/react-SDK/omnio/conversations) or [Web SDK](/sdk/web-SDK/omnio/conversations) on the client.
+
+### Benefits
+
+* **Security:** Project API keys, instructions, tool definitions, and tool credentials remain inaccessible to the client.
+* **Configuration control:** The backend defines the interaction configuration, preventing client-side modifications.
+* **Access control:** The backend authorizes users, enforces quotas, and associates interactions with application-specific identifiers using [`client_reference_id`](/api-reference/interactions/create_interaction#client_reference_id).
+* **Low latency:** Audio streams directly between the client and Soniox, without a backend relay.
+
+### WebRTC
+
+Client-side connections also support WebRTC. Set [`transport`](/api-reference/interactions/create_interaction#transport) to `"webrtc"` when creating an interaction and establish a peer connection using the returned `webrtc_url` and `ice_servers`.
+
+See [WebRTC](/omnio/webrtc).
+
+***
+
+## Server-side connection \[#server-connects-directly]
+
+The backend establishes a direct WebSocket connection to Soniox and manages interaction creation, audio streaming, and function tool execution.
+
+### Connection flow
+
+1. Connect to `wss://interactions-rt.soniox.com/v1/interactions-websocket` using the project API key.
+2. Send a [`create`](/api-reference/interactions/websocket-api#create) or [`resume`](/api-reference/interactions/websocket-api#resume) message.
+3. Soniox sends [`interaction_ready`](/api-reference/interactions/websocket-api#interaction_ready) with the new `interaction_id`, and the conversation begins on the same connection.
+4. After the interaction ends, the backend [deletes](/omnio/managing-interactions#deleting-interactions) the interaction once it no longer needs to resume it or read its transcript. Stored interactions count toward the [stored interactions limit](/omnio/limits-and-quotas#limits).
+
+The `create` message accepts the same parameters as the REST API, except for [`connect_timeout_ms`](/api-reference/interactions/create_interaction#connect_timeout_ms), which applies only to REST-created interactions.
+
+```json title="Create an interaction"
+{
+  "type": "create",
+  "model": "omnio-v1",
+  "voice": "Emma",
+  "instructions": "You answer the phone for Elm Street Dental. ...",
+  "input_audio_format": "mulaw",
+  "input_sample_rate": 8000,
+  "output_audio_format": "mulaw",
+  "output_sample_rate": 8000,
+  "client_reference_id": "call_CA81f2"
+}
+```
+
+Reference: [`create`](/api-reference/interactions/websocket-api#create)
+
+```json title="Resume an interaction"
+{
+  "type": "resume",
+  "interaction_id": "3f9d1c2e-7b0a-4f7e-9a51-2c64d0b8e1aa",
+  "opening": { "mode": "agent" }
+}
+```
+
+Reference: [`resume`](/api-reference/interactions/websocket-api#resume)
+
+If the initial message fails validation, Soniox sends an `error` message containing `validation_errors` in the same format as the REST API and closes the connection. No interaction is created.
+
+***
+
+## WebSocket authentication
+
+API keys must be provided during the WebSocket handshake.
+
+| Environment | Authentication method                         |
+| ----------- | --------------------------------------------- |
+| Backend     | `Authorization: Bearer <key>` header          |
+| Browser     | `new WebSocket(url, ["soniox-api-key", key])` |
+
+Browsers do not support custom WebSocket headers. Instead, pass the API key through the subprotocol list, which must contain exactly two entries.
+
+> **Warning:** Never include API keys in URLs, as they may be recorded in logs or browser history.
+
+### Supported key and URL combinations
+
+| WebSocket URL                               | API key                                       |
+| ------------------------------------------- | --------------------------------------------- |
+| Returned `ws_url` with `interaction_id`     | Temporary API key issued for that interaction |
+| WebSocket endpoint without `interaction_id` | Project API key                               |
+
+All other combinations result in an [`unauthenticated`](/api-reference/errors#unauthenticated) error.
+
+### Authentication errors
+
+If authentication or admission fails, Soniox completes the WebSocket handshake, sends an [`error`](/api-reference/interactions/websocket-api#error) message, and closes the connection with code `1000`.
+
+***
+
+## Temporary API key lifecycle
+
+Temporary API keys are scoped to a single interaction, valid for a limited period, and can be used to establish only one connection.
+
+### Expiration
+
+The client must connect before the returned `expires_at` deadline. The validity period is configured through [`connect_timeout_ms`](/api-reference/interactions/create_interaction#connect_timeout_ms), which defaults to 60 seconds and supports a maximum of one hour.
+
+If the deadline expires before the client connects:
+
+* Interaction status is set to `rejected`.
+* End reason is set to `never_connected`.
+* The interaction is not billed.
+* The interaction cannot be resumed.
+
+### Reconnection
+
+When a connection drops, Soniox ends the interaction. The temporary API key cannot be reused.
+
+To continue the conversation, the backend must [resume](/omnio/resume) the interaction. Resuming creates a new interaction with a new temporary API key while preserving conversation continuity.

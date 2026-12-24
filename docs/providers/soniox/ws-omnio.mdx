@@ -1,0 +1,2898 @@
+# WebSocket API
+URL: /api-reference/interactions/websocket-api
+
+The Interactions WebSocket carries audio, text, events, state, playback reports, and tool messages for one live Omnio interaction.
+
+The interactions WebSocket carries one live interaction in both directions. You send the user's audio as binary messages, and typed text, events, the app's state, playback reports, and tool results as JSON. Omnio sends its speech as audio and text, the user's words as it hears them, and calls to your tools.
+
+Each message on this page, with its description, example and fields, comes from the [AsyncAPI document](/interactions.asyncapi.yaml) of the WebSocket. Use it to generate types or validate messages.
+
+***
+
+## WebSocket endpoint
+
+```text
+wss://interactions-rt.soniox.com/v1/interactions-websocket
+```
+
+There are two ways to open it. See [connecting](/omnio/connecting) for when to use each.
+
+| URL                                                                                                                                                                                                 | Key                                       | Result                                                                                          |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `ws_url` returned by [Create interaction](/api-reference/interactions/create_interaction) or [Resume interaction](/api-reference/interactions/resume_interaction). It includes `?interaction_id=…`. | The `temp_api_key` from the same response | Joins that interaction. Omnio sends `interaction_ready`.                                        |
+| The endpoint above, without `interaction_id`                                                                                                                                                        | A project API key                         | Waits for a [`create`](#create) or [`resume`](#resume) message, then sends `interaction_ready`. |
+
+Any other combination is refused with [`unauthenticated`](/api-reference/errors#unauthenticated).
+
+***
+
+## Authentication
+
+Send the key with the WebSocket upgrade request, never in the URL:
+
+* **Header:** `Authorization: Bearer <key>`. Use this from servers.
+* **Protocols list:** `new WebSocket(url, ["soniox-api-key", key])`. Use this from browsers, which can't set headers on a WebSocket.
+
+A temporary key admits exactly one connection, to the interaction it was issued for, before the `expires_at` returned with it.
+
+Authentication and admission failures still complete the WebSocket handshake. You receive one [error message](#error), and the connection closes with code `1000`. Browsers can't read the HTTP status of a failed upgrade, so the reason comes in-band.
+
+***
+
+## Messages you send
+
+Binary messages are always the user's audio. Everything else is a JSON text message.
+
+### Audio
+
+Clients can send audio inputs from the user as binary messages.
+
+The audio format is defined by the `input_audio_format` property of the interaction, which can be set when the interaction is created.
+See [Audio formats](/omnio/audio-formats).
+The default format is `pcm_s16le`, 16 kHz, mono.
+
+Chunks of 20 to 100 ms work well. Clients should keep streaming audio the whole interaction, even if the user is silent.
+
+* The server ignores empty binary messages.
+* If the client sends a binary message larger than the [maximum size of an audio message](/omnio/limits-and-quotas#max-audio-message-size), the server will first respond with
+  [`error`](#error) with
+  `error_type` `invalid_request` followed by
+  [`interaction_ended`](#interaction_ended)
+  with reason `invalid_request`, and then end the interaction.
+
+Schema of the Audio message (YAML Structural Definition of the `application/octet-stream` payload):
+
+```yaml
+type: string
+format: binary
+```
+
+### `create`
+
+The client must send this message as the first message on a connection initiated with a Soniox Project API key,
+if it wishes to create and configure a fresh interaction.
+
+The fields of this message match that of [Create interaction](/api-reference/interactions/create_interaction) in the REST API,
+except `connect_timeout_ms`.
+
+Clients must send `create` or `resume` within 10 seconds of connecting. The server will respond with [`interaction_ready`](#interaction_ready)
+containing the new `interaction_id`.
+
+Clients may set the `history` field to inform Omnio of previous conversation. See [Start from a history](/omnio/resume#start-from-a-history).
+
+Clients may set the `initial_state` field to inform Omnio of the initial state of the app. See [State](/omnio/state).
+
+If the client sends an invalid `create` message, the server will respond with an [`error`](#error) message and close the connection.
+
+Example `create` message (`application/json`):
+
+```json
+{
+  "type": "create",
+  "model": "omnio-v1",
+  "voice": "Maya",
+  "instructions": "You answer the phone for Northwind Couriers. ...",
+  "input_audio_format": "mulaw",
+  "input_sample_rate": 8000,
+  "output_audio_format": "mulaw",
+  "output_sample_rate": 8000,
+  "client_reference_id": "call_CA81f2"
+}
+```
+
+Schema of the `create` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  instructions:
+    maxLength: 48000
+    minLength: 1
+    type: string
+    description: >-
+      Instructions that define Omnio's role, behavior, business rules and
+      procedures. The tool definitions count toward the same maximum length. See
+      [Instructions](https://docs.soniox.com/omnio/instructions).
+  voice:
+    description: >-
+      Voice that Omnio speaks with: the `id` of a Soniox voice of the model, or
+      the ID of a cloned voice of the project. See
+      [Voices](https://docs.soniox.com/omnio/voices).
+    maxLength: 128
+    minLength: 1
+    type: string
+  speed:
+    anyOf:
+      - maximum: 1.3
+        minimum: 0.7
+        type: number
+      - type: 'null'
+    default: null
+    description: >-
+      Speaking speed, where 1 is the normal speed of the voice. Applies to the
+      whole interaction. If not set, the default speed of the model is used. See
+      [Speed](https://docs.soniox.com/omnio/voices#speed).
+  recognition_context:
+    anyOf:
+      - description: >-
+          The domain, names and terms that help Omnio recognize the speech of
+          the user correctly. The size of the context, which the server counts
+          as the number of its characters plus the number of its entries, must
+          not exceed the [maximum size of recognition
+          context](https://docs.soniox.com/omnio/limits-and-quotas#max-recognition-context-size)
+          of the model.
+        properties:
+          general:
+            anyOf:
+              - items:
+                  description: One fact about the conversation, as a key and a value.
+                  properties:
+                    key:
+                      description: The key of the fact, for example `domain`.
+                      type: string
+                    value:
+                      description: The value of the fact, for example `dentistry`.
+                      type: string
+                  required:
+                    - key
+                    - value
+                  type: object
+                type: array
+              - type: 'null'
+            default: null
+            description: >-
+              Facts about the conversation as key-value pairs, for example the
+              domain or the name of the user.
+          text:
+            anyOf:
+              - type: string
+              - type: 'null'
+            default: null
+            description: Background information about the conversation, as free text.
+          terms:
+            anyOf:
+              - items:
+                  type: string
+                type: array
+              - type: 'null'
+            default: null
+            description: >-
+              Words and names that the user may say, for example product names
+              or jargon.
+        type: object
+      - type: 'null'
+    default: null
+    description: >-
+      Domain, names and terms that the user may say, to help Omnio recognize the
+      speech of the user. Limited to the [maximum size of recognition
+      context](https://docs.soniox.com/omnio/limits-and-quotas#max-recognition-context-size)
+      of the model. See [Recognition
+      context](https://docs.soniox.com/omnio/recognition-context).
+  language_hints:
+    default: []
+    description: >-
+      Languages that the user is expected to speak, as codes from the
+      `languages` of the model. Up to 20. Hints improve recognition and do not
+      limit the languages that Omnio speaks. In a single-language interaction,
+      only the initial language can be set. See
+      [Languages](https://docs.soniox.com/omnio/languages).
+    items:
+      maxLength: 10
+      type: string
+    maxItems: 20
+    type: array
+    uniqueItems: true
+  initial_language:
+    anyOf:
+      - maxLength: 10
+        type: string
+      - type: 'null'
+    default: null
+    description: >-
+      Language that Omnio starts the interaction in, as a code from the
+      `languages` of the model. If not set, the first language hint is used, or
+      English if there are no hints. See
+      [Languages](https://docs.soniox.com/omnio/languages).
+  single_language:
+    anyOf:
+      - type: boolean
+      - type: 'null'
+    default: null
+    description: >-
+      When `true`, Omnio keeps the whole interaction in the initial language.
+      When `false`, Omnio answers in the language that the user speaks. If not
+      set, Omnio follows the language of the user, unless the model runs every
+      interaction in a single language. See
+      [Languages](https://docs.soniox.com/omnio/languages).
+  opening:
+    description: >-
+      The party that speaks first when the interaction starts. See
+      [Opening](https://docs.soniox.com/omnio/opening).
+    allOf:
+      - description: >-
+          The party that speaks first when the interaction starts.
+
+
+          - `user`: The user speaks first, and Omnio responds when the user
+          addresses Omnio.
+
+          - `agent`: Omnio speaks first. If the client sets `text`, Omnio speaks
+          the text word for word. Otherwise Omnio writes its own opening, which
+          in a resumed interaction picks the conversation back up where it left
+          off.
+
+
+          A resumed interaction opens as its own `opening` specifies, regardless
+          of the party that spoke last in the conversation it resumes.
+        type: object
+        oneOf:
+          - properties:
+              mode:
+                const: user
+                default: user
+                type: string
+                description: >-
+                  `user` if Omnio waits for the user to speak first, or `agent`
+                  if Omnio opens the conversation.
+            not:
+              required:
+                - text
+              properties:
+                text:
+                  minLength: 1
+          - properties:
+              mode:
+                const: agent
+                type: string
+                description: >-
+                  `user` if Omnio waits for the user to speak first, or `agent`
+                  if Omnio opens the conversation.
+              text:
+                default: ''
+                maxLength: 1000
+                type: string
+                description: >-
+                  Opening line that Omnio speaks word for word. Only with the
+                  `mode` `agent`. If empty, Omnio writes its own opening.
+            required:
+              - mode
+    default:
+      mode: user
+  tools:
+    default: []
+    description: >-
+      Tools that Omnio can call: `function` tools, which the connected client
+      runs, and `webhook` tools and `mcp` servers, which Soniox calls over
+      HTTPS. Up to 64 tools, including at most 8 MCP servers. The tool
+      definitions share the 48,000-character limit with `instructions`. If the
+      tools cannot be set up when the interaction starts, the interaction ends
+      with `tool_setup_failed`. See [Tools](https://docs.soniox.com/omnio/tools)
+      and [Limits &
+      quotas](https://docs.soniox.com/omnio/limits-and-quotas#max-tools).
+    items:
+      discriminator: type
+      oneOf:
+        - description: >-
+            A tool that the connected client runs. When Omnio calls the tool,
+            the WebSocket server sends a `tool_call` message, and the client
+            must answer with a `tool_result` message. If the client does not
+            answer within `timeout_seconds`, the WebSocket server sends
+            `tool_cancel`, and ends the call as failed.
+
+
+            The name of a tool must not start with `snx_`, in any case.
+            `parameters` must be nested at most 64 levels deep, and must not
+            contain NaN or Infinity.
+          properties:
+            name:
+              description: >-
+                Name of the tool, unique within the interaction: letters,
+                digits, `_`, `.` and `-`.
+              maxLength: 64
+              minLength: 1
+              pattern: ^[a-zA-Z0-9_.-]+$
+              type: string
+              not:
+                pattern: ^[Ss][Nn][Xx]_
+            description:
+              description: >-
+                Description that informs Omnio what the tool does and when to
+                use it.
+              maxLength: 1024
+              type: string
+            parameters:
+              additionalProperties: true
+              description: >-
+                JSON Schema of the arguments of the tool, up to 12,000
+                characters when serialized.
+              type: object
+            type:
+              const: function
+              type: string
+              description: The type of the tool, `function`.
+            timeout_seconds:
+              default: 60
+              description: >-
+                Time that the client has to answer a call with `tool_result`, in
+                seconds.
+              minimum: 1
+              type: integer
+          required:
+            - name
+            - description
+            - parameters
+            - type
+          type: object
+        - description: >-
+            A tool that the WebSocket server runs. For each call, the WebSocket
+            server sends the arguments as the JSON body of a POST request to
+            `url`. If the endpoint responds with a 2xx status and a JSON body,
+            Omnio reads the body as the result of the tool. If the endpoint
+            responds with an error status or a body that is not JSON, or does
+            not respond within `timeout_seconds`, the WebSocket server ends the
+            call as failed, and informs Omnio of the failure.
+
+
+            The name of a tool must not start with `snx_`, in any case.
+            `parameters` must be nested at most 64 levels deep, and must not
+            contain NaN or Infinity. The client must not set `X-Soniox-`
+            headers, which the server reserves.
+          properties:
+            name:
+              description: >-
+                Name of the tool, unique within the interaction: letters,
+                digits, `_`, `.` and `-`.
+              maxLength: 64
+              minLength: 1
+              pattern: ^[a-zA-Z0-9_.-]+$
+              type: string
+              not:
+                pattern: ^[Ss][Nn][Xx]_
+            description:
+              description: >-
+                Description that informs Omnio what the tool does and when to
+                use it.
+              maxLength: 1024
+              type: string
+            parameters:
+              additionalProperties: true
+              description: >-
+                JSON Schema of the arguments of the tool, up to 12,000
+                characters when serialized.
+              type: object
+            type:
+              const: webhook
+              type: string
+              description: The type of the tool, `webhook`.
+            url:
+              description: >-
+                Public HTTPS URL of the endpoint, on port 443. Soniox sends a
+                POST request with the arguments as the JSON body. Masked when
+                the interaction is retrieved with the REST API.
+              type: string
+              maxLength: 2048
+              pattern: >-
+                ^https://([^/?#@]*@)?(\[[^\]/?#@]*\]|[^/?#@:\[\]]+)(:443)?([/?#]|$)
+            headers:
+              additionalProperties:
+                type: string
+                maxLength: 256
+                pattern: >-
+                  ^(?![\t\x0b\x0c\x1c-\x1f
+                  \x85\xa0])[\x01-\x09\x0b\x0c\x0e-\xff]*$
+              default: {}
+              description: >-
+                Headers sent with each request, such as `Authorization`. Only
+                `Authorization` and `X-*` headers, up to 32. The values are
+                masked when the interaction is retrieved with the REST API.
+              type: object
+              maxProperties: 32
+              propertyNames:
+                maxLength: 256
+                pattern: >-
+                  ^(?![Xx]-[Ss][Oo][Nn][Ii][Oo][Xx]-)([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Xx]-[!#$%&'*+\-.^_`|~0-9A-Za-z]*)$
+            timeout_seconds:
+              default: 10
+              description: Time to wait for the response, in seconds.
+              maximum: 30
+              minimum: 1
+              type: integer
+            send_session_headers:
+              default: false
+              description: >-
+                When `true`, the `X-Soniox-Interaction-Id` and
+                `X-Soniox-Client-Reference-Id` headers are added to each
+                request.
+              type: boolean
+          required:
+            - name
+            - description
+            - parameters
+            - type
+            - url
+          type: object
+        - description: >-
+            A remote MCP server. When the interaction starts, the WebSocket
+            server lists the tools of the MCP server with a `tools/list`
+            request, and Omnio knows each tool as `{server_label}_{tool}`. The
+            WebSocket server runs each call as a `tools/call` request, as for a
+            webhook tool. If the WebSocket server cannot list the tools, or the
+            MCP server does not list a tool of `allowed_tools`, the WebSocket
+            server ends the interaction with the end reason `tool_setup_failed`.
+
+
+            The label must not make the tool names start with `snx_`, in any
+            case. The client must not set `X-Soniox-` headers, which the server
+            reserves.
+          properties:
+            type:
+              const: mcp
+              type: string
+              description: The type of the tool, `mcp`.
+            server_label:
+              description: >-
+                Label of the MCP server, unique among the MCP servers of the
+                interaction: up to 32 letters, digits, `_` and `-`. The names of
+                its tools start with the label: `{server_label}_{tool}`.
+              pattern: ^[a-zA-Z0-9_-]{1,32}$
+              type: string
+              not:
+                pattern: ^[Ss][Nn][Xx](_|$)
+            url:
+              description: >-
+                Public HTTPS URL of the MCP server, on port 443. The MCP server
+                must support the Streamable HTTP transport. Masked when the
+                interaction is retrieved with the REST API.
+              type: string
+              maxLength: 2048
+              pattern: >-
+                ^https://([^/?#@]*@)?(\[[^\]/?#@]*\]|[^/?#@:\[\]]+)(:443)?([/?#]|$)
+            headers:
+              additionalProperties:
+                type: string
+                maxLength: 256
+                pattern: >-
+                  ^(?![\t\x0b\x0c\x1c-\x1f
+                  \x85\xa0])[\x01-\x09\x0b\x0c\x0e-\xff]*$
+              default: {}
+              description: >-
+                Headers sent with each request, such as `Authorization`. Only
+                `Authorization` and `X-*` headers, up to 32. The values are
+                masked when the interaction is retrieved with the REST API.
+              type: object
+              maxProperties: 32
+              propertyNames:
+                maxLength: 256
+                pattern: >-
+                  ^(?![Xx]-[Ss][Oo][Nn][Ii][Oo][Xx]-)([Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Xx]-[!#$%&'*+\-.^_`|~0-9A-Za-z]*)$
+            allowed_tools:
+              anyOf:
+                - items:
+                    maxLength: 64
+                    type: string
+                  maxItems: 128
+                  type: array
+                - type: 'null'
+              default: null
+              description: >-
+                Tools of the MCP server that Omnio can use. If not set, Omnio
+                can use all the tools that the MCP server lists.
+            timeout_seconds:
+              default: 10
+              description: >-
+                Time to wait for each request, including the request that lists
+                the tools, in seconds.
+              maximum: 30
+              minimum: 1
+              type: integer
+            send_session_headers:
+              default: false
+              description: >-
+                When `true`, the `X-Soniox-Interaction-Id` and
+                `X-Soniox-Client-Reference-Id` headers are added to each
+                request.
+              type: boolean
+          required:
+            - type
+            - server_label
+            - url
+          type: object
+    maxItems: 64
+    type: array
+  timezone:
+    anyOf:
+      - maxLength: 64
+        type: string
+      - type: 'null'
+    default: null
+    description: >-
+      IANA time zone of the user, for example `Europe/Ljubljana`, for the
+      current date and local time. If not set, UTC is used.
+  typing_enabled:
+    default: false
+    description: >-
+      When `true`, the user can type: the server accepts `user_text` messages.
+      When `false`, the server rejects them with `user_text_rejected`.
+    type: boolean
+  user_events_enabled:
+    default: false
+    description: >-
+      When `true`, the server accepts `event` messages with the `source` `user`.
+      When `false`, the server rejects them with `event_rejected`.
+    type: boolean
+  system_events_enabled:
+    default: false
+    description: >-
+      When `true`, the server accepts `event` messages with the `source`
+      `system`. When `false`, the server rejects them with `event_rejected`.
+    type: boolean
+  input_audio_format:
+    allOf:
+      - enum:
+          - auto
+          - mulaw
+          - alaw
+          - pcm_s8
+          - pcm_u8
+          - pcm_s16le
+          - pcm_s16be
+          - pcm_u16le
+          - pcm_u16be
+          - pcm_s24le
+          - pcm_s24be
+          - pcm_u24le
+          - pcm_u24be
+          - pcm_s32le
+          - pcm_s32be
+          - pcm_u32le
+          - pcm_u32be
+          - pcm_f32le
+          - pcm_f32be
+          - pcm_f64le
+          - pcm_f64be
+        type: string
+        description: >-
+          The format of the audio the client sends.
+
+
+          - `auto`: a container format, which the server detects from the
+          headers of the stream: aac, aiff, amr, asf, flac, mp3, ogg, wav or
+          webm.
+
+          - `mulaw`, `alaw`: G.711.
+
+          - `pcm_*`: linear PCM, named by the sample type and the byte order.
+
+
+          All formats except `auto` are raw audio. For raw audio, the server
+          takes the sample rate and the channel count from `input_sample_rate`
+          and `input_num_channels`.
+    default: pcm_s16le
+    description: >-
+      Format of the audio that the client sends. With `auto`, the container
+      format is detected from the stream (aac, aiff, amr, asf, flac, mp3, ogg,
+      wav, webm). The other values are raw encodings.
+  input_sample_rate:
+    anyOf:
+      - enum:
+          - 8000
+          - 16000
+          - 24000
+          - 44100
+          - 48000
+        type: integer
+        description: A sample rate, in Hz.
+      - type: 'null'
+    default: null
+    description: >-
+      Sample rate of the audio that the client sends, in Hz, for raw formats. If
+      not set, 16000. Leave unset with `auto`.
+  input_num_channels:
+    anyOf:
+      - maximum: 2
+        minimum: 1
+        type: integer
+      - type: 'null'
+    default: null
+    description: >-
+      Number of channels of the audio that the client sends, for raw formats: 1
+      or 2. Stereo is mixed down to mono. If not set, 1. Leave unset with
+      `auto`.
+  output_audio_format:
+    allOf:
+      - enum:
+          - pcm_f32le
+          - pcm_s16le
+          - mulaw
+          - alaw
+          - wav
+          - aac
+          - mp3
+          - opus
+          - flac
+        type: string
+        description: >-
+          The format of Omnio's audio. `pcm_f32le`, `pcm_s16le`, `mulaw` and
+          `alaw` are raw mono audio, named as in `InputAudioFormat`.
+
+          Clients can play raw formats most easily as the server sends the
+          chunks. The other formats are encoded formats.
+    default: pcm_s16le
+    description: Format of the audio of Omnio's output.
+  output_sample_rate:
+    anyOf:
+      - enum:
+          - 8000
+          - 16000
+          - 24000
+          - 44100
+          - 48000
+        type: integer
+        description: A sample rate, in Hz.
+      - type: 'null'
+    default: null
+    description: >-
+      Sample rate of the audio of Omnio's output, in Hz. If not set, 8000 for
+      `mulaw` and `alaw`, and 24000 for the other formats. `mulaw` and `alaw`
+      support only 8000, `flac`, `aac` and `mp3` do not support 8000, and `opus`
+      does not support 44100. See [Audio
+      formats](https://docs.soniox.com/omnio/audio-formats#omnios-speech).
+  return_timestamps:
+    default: false
+    description: >-
+      When `true`, `agent_output_audio` messages include per-character
+      timestamps.
+    type: boolean
+  voice_isolation_enabled:
+    anyOf:
+      - type: boolean
+      - type: 'null'
+    default: null
+    description: >-
+      When `true`, Omnio removes background noise and the voices of other people
+      from the audio of the user. If not set, the default of the model is used.
+      Disable voice isolation when several people share one microphone and Omnio
+      should hear every speaker, or when the application already cleans the
+      audio.
+  model:
+    description: >-
+      Interaction model, for example `omnio-v1`. See [Get interaction
+      models](https://docs.soniox.com/api-reference/interactions/get_interaction_models).
+    type: string
+  max_duration_ms:
+    default: 3600000
+    description: >-
+      Maximum time that the interaction can stay connected, in milliseconds. The
+      interaction then ends with the end reason `max_duration`.
+    maximum: 7200000
+    minimum: 1000
+    type: integer
+  client_reference_id:
+    anyOf:
+      - type: string
+      - type: 'null'
+    default: null
+    description: >-
+      Identifier that the client chooses for the interaction, such as the ID of
+      a user, a ticket or a call. Up to the [maximum length of client reference
+      ID](https://docs.soniox.com/omnio/limits-and-quotas#max-client-reference-id-length).
+  history:
+    anyOf:
+      - items:
+          discriminator: type
+          oneOf:
+            - description: The input of the user, spoken or typed.
+              properties:
+                type:
+                  const: user_input
+                  type: string
+                text:
+                  description: The words that the user said or typed.
+                  type: string
+                typed:
+                  default: false
+                  description: >-
+                    `true` if the user typed the input instead of speaking it,
+                    including an input in which the user both spoke and typed.
+                  type: boolean
+              required:
+                - type
+                - text
+              type: object
+            - description: Omnio's output.
+              properties:
+                type:
+                  const: agent_output
+                  type: string
+                text:
+                  description: >-
+                    The words that Omnio spoke. If Omnio stopped speaking before
+                    the end of the output, the text holds only the part that the
+                    user heard.
+                  type: string
+              required:
+                - type
+                - text
+              type: object
+            - description: A point where Omnio chose to stay silent.
+              properties:
+                type:
+                  const: agent_silence
+                  type: string
+              type: object
+              required:
+                - type
+            - description: >-
+                The user talked over Omnio's output at this point, after part of
+                the output had played.
+              properties:
+                type:
+                  const: interruption
+                  type: string
+              type: object
+              required:
+                - type
+            - description: >-
+                An `event` message that the client sent, which reports an action
+                of the user other than speech (`user`), or an event that
+                happened elsewhere (`system`).
+              properties:
+                type:
+                  const: event
+                  type: string
+                content:
+                  description: The content of the event, as the client sent it.
+                  type: string
+                source:
+                  allOf:
+                    - enum:
+                        - user
+                        - system
+                      type: string
+                      description: >-
+                        The origin of an event.
+
+
+                        - `user`: something the user did besides speaking, such
+                        as clicking a button.
+
+                        - `system`: something that happened elsewhere, such as
+                        an order that shipped.
+                  description: >-
+                    `user` if the user caused the event, or `system` if the
+                    event happened elsewhere.
+              required:
+                - type
+                - content
+                - source
+              type: object
+            - description: A call that Omnio made to a tool.
+              properties:
+                type:
+                  const: tool_call
+                  type: string
+                call_id:
+                  description: The ID of the call, which pairs the call with its result.
+                  type: string
+                name:
+                  description: >-
+                    The name of the tool. In a `history`, the name must not
+                    start with `snx_`, in any case.
+                  type: string
+                  not:
+                    pattern: ^[Ss][Nn][Xx]_
+                arguments:
+                  description: The arguments of the call, as JSON text.
+                  type: string
+              required:
+                - type
+                - call_id
+                - name
+                - arguments
+              type: object
+            - description: The outcome of a tool call.
+              properties:
+                type:
+                  const: tool_result
+                  type: string
+                call_id:
+                  description: The ID of the call.
+                  type: string
+                output:
+                  description: >-
+                    The result of the tool, or the description of the error.
+                    Empty if the call was cancelled.
+                  type: string
+                status:
+                  allOf:
+                    - enum:
+                        - ok
+                        - error
+                        - cancelled
+                      type: string
+                      description: >-
+                        The outcome of a tool call.
+
+
+                        - `ok`: the tool returned its output.
+
+                        - `error`: the call failed or timed out. For a call that
+                        timed out, the output is `no result arrived in time`.
+
+                        - `cancelled`: the interaction ended while the call was
+                        running, before the tool returned any output.
+                  description: >-
+                    `ok` if the call succeeded, `error` if the call failed, or
+                    `cancelled` if the call ended without a result, for example
+                    because the user interrupted Omnio.
+              required:
+                - type
+                - call_id
+                - output
+                - status
+              type: object
+        maxItems: 500
+        type: array
+      - type: 'null'
+    default: null
+    description: >-
+      Earlier items of a conversation for Omnio to pick back up, in the shape of
+      the items of the
+      [transcript](https://docs.soniox.com/api-reference/interactions/get_interaction_transcript),
+      so a transcript can be sent back unchanged. Up to 500 items and 50,000
+      characters. The items start the transcript of this interaction. See [Start
+      from a
+      history](https://docs.soniox.com/omnio/resume#start-from-a-history).
+  initial_state:
+    anyOf:
+      - additionalProperties:
+          anyOf:
+            - type: string
+              pattern: >-
+                [^\x00\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]
+              x-pattern-description: Not blank (has a character other than whitespace).
+              maxLength: 4000
+            - type: 'null'
+        type: object
+        maxProperties: 32
+        propertyNames:
+          pattern: ^[A-Za-z0-9_.-]{1,64}$
+      - type: 'null'
+    default: null
+    description: >-
+      State of the application when the interaction starts, by name, such as the
+      open page or the selected item. Up to 32 names of 1 to 64 letters, digits,
+      `_`, `.` or `-`. Each value is text of up to 4,000 bytes, or `null` for a
+      part of the application that no longer exists. Update the state later with
+      `state` messages. See [State](https://docs.soniox.com/omnio/state).
+  type:
+    const: create
+    type: string
+required:
+  - instructions
+  - voice
+  - model
+  - type
+type: object
+allOf:
+  - if:
+      properties:
+        input_audio_format:
+          const: auto
+      required:
+        - input_audio_format
+    then:
+      properties:
+        input_sample_rate:
+          type: 'null'
+        input_num_channels:
+          type: 'null'
+```
+
+### `resume`
+
+The client must send this message as the first message on a connection initiated with a Soniox Project API key,
+if it wishes to create an interation which is the continuation of another interaction, inheriting its history.
+
+The fields of this message match that of [Resume interaction](/api-reference/interactions/resume_interaction) in the REST API, except `connect_timeout_ms`.
+
+Clients must send `create` or `resume` within 10 seconds of connecting. The server will respond with [`interaction_ready`](#interaction_ready)
+containing the new `interaction_id`.
+
+The resumed interaction does not inherit the state of the previous interaction. Clients using state should set the `initial_state` field to inform Omnio of the current state of the app, which may differ from the state at the time the previous interaction was ended.
+See [State](/omnio/state).
+
+If the client sends an invalid `resume` message, the server will respond with an [`error`](#error) message and close the connection.
+
+Example `resume` message (`application/json`):
+
+```json
+{
+  "type": "resume",
+  "interaction_id": "3f9d1c2e-7b0a-4f7e-9a51-2c64d0b8e1aa",
+  "opening": {
+    "mode": "agent"
+  }
+}
+```
+
+Schema of the `resume` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+description: >-
+  If the client leaves out a field, or sets it to `null`, the new interaction
+  keeps the value of the interaction it resumes. The exceptions are
+  `max_duration_ms`, `client_reference_id` and `initial_state`, which the new
+  interaction does not inherit.
+properties:
+  max_duration_ms:
+    default: 3600000
+    description: >-
+      The longest time that the interaction can stay connected, in milliseconds,
+      from 1,000 to 7,200,000 (two hours). When the time runs out, the WebSocket
+      server ends the interaction with the end reason `max_duration`. The new
+      interaction does not inherit this value from the interaction it resumes.
+    maximum: 7200000
+    minimum: 1000
+    type: integer
+  opening:
+    anyOf:
+      - description: >-
+          The party that speaks first when the interaction starts.
+
+
+          - `user`: The user speaks first, and Omnio responds when the user
+          addresses Omnio.
+
+          - `agent`: Omnio speaks first. If the client sets `text`, Omnio speaks
+          the text word for word. Otherwise Omnio writes its own opening, which
+          in a resumed interaction picks the conversation back up where it left
+          off.
+
+
+          A resumed interaction opens as its own `opening` specifies, regardless
+          of the party that spoke last in the conversation it resumes.
+        type: object
+        oneOf:
+          - properties:
+              mode:
+                const: user
+                default: user
+                type: string
+                description: >-
+                  `user` if Omnio waits for the user to speak first, or `agent`
+                  if Omnio opens the conversation.
+            not:
+              required:
+                - text
+              properties:
+                text:
+                  minLength: 1
+          - properties:
+              mode:
+                const: agent
+                type: string
+                description: >-
+                  `user` if Omnio waits for the user to speak first, or `agent`
+                  if Omnio opens the conversation.
+              text:
+                default: ''
+                maxLength: 1000
+                type: string
+                description: >-
+                  Opening line that Omnio speaks word for word. Only with the
+                  `mode` `agent`. If empty, Omnio writes its own opening.
+            required:
+              - mode
+      - type: 'null'
+    default: null
+    description: >-
+      The party that speaks first when the new interaction starts. If the client
+      sets `mode` to `agent` without `text`, Omnio picks the conversation back
+      up. If the client leaves the field out, or sets it to `null`, the new
+      interaction keeps the opening of the interaction it resumes. See
+      [Opening](https://docs.soniox.com/omnio/opening).
+  timezone:
+    anyOf:
+      - maxLength: 64
+        type: string
+      - type: 'null'
+    default: null
+    description: >-
+      The IANA time zone of the user, for example `Europe/Ljubljana`. Omnio
+      knows the current date and the local time in this time zone. The server
+      rejects an unknown time zone with the error type `invalid_request`. If the
+      client leaves the field out, or sets it to `null`, the new interaction
+      keeps the time zone of the interaction it resumes.
+  speed:
+    anyOf:
+      - maximum: 1.3
+        minimum: 0.7
+        type: number
+      - type: 'null'
+    default: null
+    description: >-
+      How fast Omnio speaks in the new interaction, from 0.7 to 1.3, where 1 is
+      the normal speed of the voice. The client cannot change the speed during
+      the interaction. If the client leaves the field out, or sets it to `null`,
+      the new interaction keeps the speed of the interaction it resumes. The
+      server rejects a speed outside the range with the error type
+      `invalid_request`. See
+      [Speed](https://docs.soniox.com/omnio/voices#speed).
+  typing_enabled:
+    anyOf:
+      - type: boolean
+      - type: 'null'
+    default: null
+    description: >-
+      If `true`, the WebSocket server accepts `user_text` messages with the text
+      that the user types, and Omnio knows that the user can type. If `false`,
+      the WebSocket server rejects each `user_text` message with
+      `user_text_rejected`. If the client leaves the field out, or sets it to
+      `null`, the new interaction keeps the value of the interaction it resumes.
+  user_events_enabled:
+    anyOf:
+      - type: boolean
+      - type: 'null'
+    default: null
+    description: >-
+      If `true`, the WebSocket server accepts `event` messages with the `source`
+      `user`, which report actions of the user other than speech. If `false`,
+      the WebSocket server rejects these events with `event_rejected`. If the
+      client leaves the field out, or sets it to `null`, the new interaction
+      keeps the value of the interaction it resumes.
+  system_events_enabled:
+    anyOf:
+      - type: boolean
+      - type: 'null'
+    default: null
+    description: >-
+      If `true`, the WebSocket server accepts `event` messages with the `source`
+      `system`, which report events that happen outside the conversation. If
+      `false`, the WebSocket server rejects these events with `event_rejected`.
+      If the client leaves the field out, or sets it to `null`, the new
+      interaction keeps the value of the interaction it resumes.
+  client_reference_id:
+    anyOf:
+      - type: string
+      - type: 'null'
+    default: null
+    description: >-
+      An identifier that the client chooses for the interaction, such as the ID
+      of a user, a ticket or a call. The identifier must not exceed the [maximum
+      length of client reference
+      ID](https://docs.soniox.com/omnio/limits-and-quotas#max-client-reference-id-length).
+      If the identifier is longer, the server rejects the configuration with the
+      error type `invalid_request`. The new interaction does not inherit this
+      value from the interaction it resumes.
+  initial_state:
+    anyOf:
+      - additionalProperties:
+          anyOf:
+            - type: string
+              pattern: >-
+                [^\x00\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]
+              x-pattern-description: Not blank (has a character other than whitespace).
+              maxLength: 4000
+            - type: 'null'
+        type: object
+        maxProperties: 32
+        propertyNames:
+          pattern: ^[A-Za-z0-9_.-]{1,64}$
+      - type: 'null'
+    default: null
+    description: >-
+      The state of the application as the new interaction starts, as in [Create
+      interaction](https://docs.soniox.com/api-reference/interactions/create_interaction).
+      The new interaction does not inherit the state of the interaction it
+      resumes, which describes the application at an earlier time. The client
+      can set a name to `null` to inform Omnio that a part of the application
+      that the earlier interaction showed no longer exists. See
+      [State](https://docs.soniox.com/omnio/state#resumed-interactions).
+  type:
+    const: resume
+    type: string
+  interaction_id:
+    description: The ID of the ended interaction that the new interaction continues.
+    format: uuid
+    type: string
+required:
+  - type
+  - interaction_id
+type: object
+```
+
+### `position`
+
+Clients must use this message to report how far they have played the audio of each of Omnio's outputs.
+
+While an output is playing, the client should send `position` with `done: false` about every 250 ms.
+Omnio uses these reports to track the part of an output that the user heard, in case the output stops before the client has played all of it.
+
+When the client has played an output completely, or has stopped an output on [`agent_output_cancel`](#agent_output_cancel), the client must send `position` with `done: true` for the output.
+The client must send `done: true` only once for each output.
+If the server cancels an output for which the client has already sent `done: true`, the client does not need to send it again.
+
+If the client does not send `position` messages, Omnio will assume that the user has not heard its output.
+
+Example `position` message (`application/json`):
+
+```json
+{ "type": "position", "output_index": 4, "played_s": 1.75, "done": false }
+```
+
+Schema of the `position` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: position
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  played_s:
+    description: >-
+      The number of seconds of the output's audio the client has played, counted
+      from the start of the output.
+
+      The client should take this value from the playback position of its audio
+      output, not from the amount of audio it has received.
+    type: number
+  done:
+    description: >-
+      `true` when the client has played the output to its end, or has stopped it
+      after `agent_output_cancel`.
+    type: boolean
+required:
+  - type
+  - output_index
+  - played_s
+  - done
+type: object
+```
+
+### `user_text`
+
+Clients can use this message to send text that the user typed. The server accepts `user_text` messages only if `typing_enabled` is set for the interaction.
+
+Omnio treats the text as a finished utterance. If Omnio is not speaking, Omnio responds immediately. If Omnio is speaking, Omnio treats the text as the user talking over it.
+The server sends the text back to the client as a [`user_input`](#user_input) message, the same way as for speech.
+
+The server limits the length of the text to the [maximum length of user text](/omnio/limits-and-quotas#max-user-text-length),
+and the rate of `user_text` messages to the [user text rate](/omnio/limits-and-quotas#user-text-and-event-rate).
+If the client sends a message over a limit, the server will drop the message and respond with
+[`user_text_rejected`](#user_text_rejected). The interaction continues.
+See [Typed input](/omnio/conversation#typed-input).
+
+Example `user_text` message (`application/json`):
+
+```json
+{ "type": "user_text", "text": "dana.ross@example.com" }
+```
+
+Schema of the `user_text` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: user_text
+    type: string
+  text:
+    description: >-
+      The text the user typed. The text must not exceed the [maximum length of
+      user
+      text](https://docs.soniox.com/omnio/limits-and-quotas#max-user-text-length),
+
+      measured in bytes of UTF-8 after the server removes U+0000 and unpaired
+      surrogates.
+
+      If the text is longer, the server drops the message and responds with
+      `user_text_rejected` with the reason `too_long`. The interaction
+      continues.
+    type: string
+required:
+  - type
+  - text
+type: object
+```
+
+### `event`
+
+Clients can use this message to inform Omnio of an event that Omnio should know about.
+The server accepts events only if the field for the source of the event, `user_events_enabled` or `system_events_enabled`, is `true` for the interaction.
+See [Events](/omnio/events).
+
+Clients can serialize structured data in `content` as JSON or use other encodings.
+Clients can also use a `system` event to give Omnio an instruction, either a one-time instruction or a rule for the rest of the interaction. Omnio follows the instruction in full. See [Instructions in system events](/omnio/events#instructions-in-system-events).
+
+The server limits the length of `content` to the [maximum length of user text](/omnio/limits-and-quotas#max-user-text-length),
+and the rate of events to the [event rate](/omnio/limits-and-quotas#user-text-and-event-rate).
+If the client sends an event over a limit, the server will drop the event and respond with
+[`event_rejected`](#event_rejected). The interaction continues.
+For each event it accepts, the server will send an [`event_recorded`](#event_recorded) message
+at the place of the event in the conversation.
+
+While the user is quiet, Omnio considers each event immediately. While the user is speaking, Omnio can consider the event before the user finishes,
+and considers the event immediately if the client set `allow_interrupting_user`.
+If Omnio is speaking when the server receives the event, Omnio decides whether to stop speaking. For each output Omnio stops, the server will send
+[`agent_output_cancel`](#agent_output_cancel) with cause `agent`.
+
+Example `event` message (`application/json`):
+
+```json
+{
+  "type": "event",
+  "source": "user",
+  "content": "{\"type\":\"appointment_selected\",\"id\":\"slot_42\"}"
+}
+```
+
+Schema of the `event` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: event
+    type: string
+  content:
+    description: >-
+      The event, as text. Omnio reads the text as it is. The text must not
+      exceed the [maximum length of user
+      text](https://docs.soniox.com/omnio/limits-and-quotas#max-user-text-length),
+
+      measured in bytes of UTF-8 after the server removes U+0000 and unpaired
+      surrogates.
+
+      If the text is longer, the server drops the event and responds with
+      `event_rejected` with the reason `too_long`. The interaction continues.
+    type: string
+  source:
+    allOf:
+      - enum:
+          - user
+          - system
+        type: string
+        description: >-
+          The origin of an event.
+
+
+          - `user`: something the user did besides speaking, such as clicking a
+          button.
+
+          - `system`: something that happened elsewhere, such as an order that
+          shipped.
+    description: >-
+      Whether the user caused the event (`user`), or the event happened
+      elsewhere (`system`).
+  allow_interrupting_user:
+    default: false
+    description: >-
+      If `true`, Omnio considers the event immediately, even while the user is
+      speaking. Omnio may then talk over the user, and still decides whether the
+      event calls for a response.
+
+      If `false`, and the server receives the event while the user is speaking,
+      Omnio can consider the event before the user finishes, but does not
+      consider the event immediately.
+
+      See [Urgent events](https://docs.soniox.com/omnio/events#urgent-events).
+    type: boolean
+required:
+  - type
+  - content
+  - source
+type: object
+```
+
+### `state`
+
+Clients can use this message to inform Omnio of the current state of one part of the app, under a name the client chooses.
+Omnio works with the latest content of each name. Omnio never starts speaking in response to a `state` message.
+Clients can set `content` to `null` to clear the name. See [State](/omnio/state).
+
+Clients should serialize structured data in `content` as JSON.
+
+The server limits the size of `content` to 4,000 bytes in UTF-8, the number of names to 32,
+and the rate of `state` messages to the [state update rate](/omnio/limits-and-quotas#state-update-rate).
+If the client sends a message over a limit, the server will respond with
+[`state_rejected`](#state_rejected).
+If the client sends a malformed message, such as one with an invalid name, without `content`, or with blank content, the server will respond with
+[`message_rejected`](#message_rejected).
+
+Example `state` message (`application/json`):
+
+```json
+{ "type": "state", "name": "clinic", "content": "Riverside (riverside)" }
+```
+
+Schema of the `state` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: state
+    type: string
+  name:
+    description: >-
+      The name the client gives to this part of the state, such as `page`. A
+      name consists of 1 to 64 letters, digits, `_`, `.` or `-`.
+
+      An interaction holds at most 32 names, including the names in
+      `initial_state` and the names the client has cleared.
+    type: string
+    pattern: ^[A-Za-z0-9_.-]{1,64}$
+  content:
+    anyOf:
+      - type: string
+        pattern: >-
+          [^\x00\t-\r\x1c-\x20\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]
+        x-pattern-description: Not blank (has a character other than whitespace).
+      - type: 'null'
+    description: >-
+      The current state of this part of the app, as text of at most 4,000 bytes
+      in UTF-8.
+
+      Clients can set `content` to `null` to clear the name, which informs Omnio
+      that this part of the app no longer exists.
+
+      To indicate that this part of the app is empty, the client should describe
+      it in words, such as "Nothing selected", or clear the name.
+
+
+      The server removes U+0000 and unpaired surrogates, then rejects content
+      that is empty or consists only of whitespace.
+required:
+  - type
+  - name
+  - content
+type: object
+```
+
+### `tool_result`
+
+Clients must use this message to answer a [`tool_call`](#tool_call) for a `function` tool, with the same `call_id`.
+The client must set exactly one of `result` or `error`, and should serialize structured data as JSON.
+See [Function tools](/omnio/tools#function-tools).
+
+If the server responds to a `tool_result` with [`message_rejected`](#message_rejected), the call stays open, and the client should send a corrected `tool_result`.
+
+The server ignores a `tool_result` for a call that is no longer waiting for its result, such as a call the server has already cancelled with
+[`tool_cancel`](#tool_cancel).
+
+Example `tool_result` message (`application/json`):
+
+```json
+{
+  "type": "tool_result",
+  "call_id": "call_show_options_1",
+  "result": "Displayed 3 options."
+}
+```
+
+Schema of the `tool_result` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+type: object
+oneOf:
+  - properties:
+      type:
+        const: tool_result
+        type: string
+      call_id:
+        type: string
+        description: The `call_id` of the `tool_call` this message answers.
+      result:
+        type: string
+        description: >-
+          The output of the tool, which Omnio reads as it is. The output must be
+          at most 65,536 bytes in UTF-8,
+
+          after the server removes U+0000 and unpaired surrogates.
+
+
+          If the output is larger, the server does not pass it to Omnio.
+          Instead, the server ends the call as failed,
+
+          informs Omnio that the tool result was too large, and sends a
+          [`tool_result`](https://docs.soniox.com/api-reference/interactions/websocket-api#tool_result-1)
+          message with `status` `error`.
+
+          The server does not reject the message, and ignores any further
+          `tool_result` the client sends for the same `call_id`.
+      error:
+        type: 'null'
+        description: >-
+          The client must leave out `error`, or set it to `null`, when it sets
+          `result`.
+    required:
+      - type
+      - call_id
+      - result
+  - properties:
+      type:
+        const: tool_result
+        type: string
+      call_id:
+        type: string
+        description: The `call_id` of the `tool_call` this message answers.
+      result:
+        type: 'null'
+        description: >-
+          The client must leave out `result`, or set it to `null`, when it sets
+          `error`.
+      error:
+        type: string
+        description: >-
+          The reason the call failed. The reason, with non-ASCII characters
+          escaped as in JSON, must be at most 65,536 bytes.
+
+
+          If the reason is larger, the server does not pass it to Omnio.
+          Instead, the server informs Omnio that the tool result was too large.
+
+          The call still ends as failed, and the server sends a
+          [`tool_result`](https://docs.soniox.com/api-reference/interactions/websocket-api#tool_result-1)
+          message with `status` `error`.
+
+          The server does not reject the message, and ignores any further
+          `tool_result` the client sends for the same `call_id`.
+    required:
+      - type
+      - call_id
+      - error
+```
+
+### `stop_agent_output`
+
+Clients can use this message to stop Omnio's current output, and the outputs Omnio has queued behind it, the same way as when the user interrupts Omnio.
+The interaction continues. Clients can use this message to implement a mute or skip button.
+See [Stop Omnio's speech](/omnio/playback-and-interruptions#stop-omnios-speech).
+
+For each output Omnio stops, the server will send [`agent_output_cancel`](#agent_output_cancel) with cause `app`,
+followed by [`agent_output_heard`](#agent_output_heard).
+If Omnio is not speaking, the server ignores the message.
+
+Omnio does not respond to the stop on its own. If the client wants Omnio to react to the stop, the client should send an
+[`event`](#event) right after `stop_agent_output`.
+
+Example `stop_agent_output` message (`application/json`):
+
+```json
+{ "type": "stop_agent_output" }
+```
+
+Schema of the `stop_agent_output` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: stop_agent_output
+    type: string
+type: object
+required:
+  - type
+```
+
+### `stop`
+
+Clients can use this message to end the interaction. The server will send any remaining messages.
+
+If some audio agent output is still playing, the server will record it as interrupted based on the progress the client has reported with `position` message.
+Then the server will send [`interaction_ended`](#interaction_ended) with reason `client_stop`, and close the connection.
+
+If the client closes the connection without sending `stop`, the server also ends the interaction.
+
+Example `stop` message (`application/json`):
+
+```json
+{ "type": "stop" }
+```
+
+Schema of the `stop` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: stop
+    type: string
+type: object
+required:
+  - type
+```
+
+### Rejected messages
+
+Fields the server doesn't know are ignored. A message the server can't use is dropped and answered with [`message_rejected`](#message_rejected); the interaction continues. A rejected `tool_result` leaves its call open, so you can send a corrected one.
+
+***
+
+## Messages you receive
+
+### Interaction
+
+#### `interaction_ready`
+
+The server always sends this message first, once the interaction is connected and running.
+Clients should configure their audio input and playback according to the formats, sample rates and channel count in this message.
+A client that did not create the interaction, such as a browser that connects with a temporary API key, learns the input audio format only from this message.
+If the client cannot send audio in the input format, the client should close the connection, because the server cannot detect audio in another raw format.
+
+Example `interaction_ready` message (`application/json`):
+
+```json
+{
+  "type": "interaction_ready",
+  "interaction_id": "3f9d1c2e-7b0a-4f7e-9a51-2c64d0b8e1aa",
+  "input_format": "pcm_s16le",
+  "input_sample_rate": 16000,
+  "input_num_channels": 1,
+  "output_sample_rate": 24000,
+  "output_format": "pcm_s16le"
+}
+```
+
+Schema of the `interaction_ready` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: interaction_ready
+    type: string
+  interaction_id:
+    description: >-
+      The ID of the interaction. A client that created the interaction on this
+      connection learns the ID from this field.
+    format: uuid
+    type: string
+  input_format:
+    allOf:
+      - enum:
+          - auto
+          - mulaw
+          - alaw
+          - pcm_s8
+          - pcm_u8
+          - pcm_s16le
+          - pcm_s16be
+          - pcm_u16le
+          - pcm_u16be
+          - pcm_s24le
+          - pcm_s24be
+          - pcm_u24le
+          - pcm_u24be
+          - pcm_s32le
+          - pcm_s32be
+          - pcm_u32le
+          - pcm_u32be
+          - pcm_f32le
+          - pcm_f32be
+          - pcm_f64le
+          - pcm_f64be
+        type: string
+        description: >-
+          The format of the audio the client sends.
+
+
+          - `auto`: a container format, which the server detects from the
+          headers of the stream: aac, aiff, amr, asf, flac, mp3, ogg, wav or
+          webm.
+
+          - `mulaw`, `alaw`: G.711.
+
+          - `pcm_*`: linear PCM, named by the sample type and the byte order.
+
+
+          All formats except `auto` are raw audio. For raw audio, the server
+          takes the sample rate and the channel count from `input_sample_rate`
+          and `input_num_channels`.
+    description: >-
+      The format of the audio the client sends, set by `input_audio_format` when
+      the interaction was created.
+  input_sample_rate:
+    anyOf:
+      - enum:
+          - 8000
+          - 16000
+          - 24000
+          - 44100
+          - 48000
+        type: integer
+        description: A sample rate, in Hz.
+      - type: 'null'
+    description: >-
+      The sample rate of the audio the client sends, in Hz. `null` for the
+      `auto` input format, where the container of the stream specifies the
+      sample rate.
+  input_num_channels:
+    anyOf:
+      - maximum: 2
+        minimum: 1
+        type: integer
+      - type: 'null'
+    description: >-
+      The number of channels of the audio the client sends: 1 or 2. `null` for
+      the `auto` input format, where the container of the stream specifies the
+      channels.
+  output_sample_rate:
+    description: The sample rate of Omnio's audio, in Hz.
+    allOf:
+      - enum:
+          - 8000
+          - 16000
+          - 24000
+          - 44100
+          - 48000
+        type: integer
+        description: A sample rate, in Hz.
+  output_format:
+    allOf:
+      - enum:
+          - pcm_f32le
+          - pcm_s16le
+          - mulaw
+          - alaw
+          - wav
+          - aac
+          - mp3
+          - opus
+          - flac
+        type: string
+        description: >-
+          The format of Omnio's audio. `pcm_f32le`, `pcm_s16le`, `mulaw` and
+          `alaw` are raw mono audio, named as in `InputAudioFormat`.
+
+          Clients can play raw formats most easily as the server sends the
+          chunks. The other formats are encoded formats.
+    description: The format of Omnio's audio.
+required:
+  - type
+  - interaction_id
+  - input_format
+  - input_sample_rate
+  - input_num_channels
+  - output_sample_rate
+  - output_format
+type: object
+```
+
+#### `interaction_ended`
+
+The server sends this message when the interaction is over, and closes the connection right after.
+
+Clients should branch on `reason`, which stays stable across releases.
+`reason` and `message` match the `end_reason` and `end_reason_message` fields of the interaction in the REST API.
+See [End reasons](/omnio/managing-interactions#end-reasons).
+
+Example `interaction_ended` message (`application/json`):
+
+```json
+{ "type": "interaction_ended", "reason": "client_stop", "message": null }
+```
+
+Schema of the `interaction_ended` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: interaction_ended
+    type: string
+  reason:
+    description: The reason the interaction ended.
+    allOf:
+      - enum:
+          - max_duration
+          - client_stop
+          - client_disconnect
+          - client_stalled
+          - server_error
+          - server_shutdown
+          - tool_setup_failed
+          - invalid_request
+          - context_limit_exceeded
+        type: string
+        description: >-
+          The reason an interaction ended.
+
+
+          - `client_stop`: the client sent `stop`.
+
+          - `client_disconnect`: the client closed the connection, or stopped
+          answering pings, without sending `stop`.
+
+          - `client_stalled`: the client stopped reading messages, and the
+          messages that wait to be sent to the client exceeded the [unread
+          message
+          limit](https://docs.soniox.com/omnio/limits-and-quotas#unread-message-limit).
+
+          - `max_duration`: the interaction reached its `max_duration_ms`.
+
+          - `context_limit_exceeded`: the conversation grew past the capacity of
+          the model.
+
+          - `invalid_request`: the client sent a message that the server rejects
+          during the interaction, such as an audio message larger than the
+          [maximum size of an audio
+          message](https://docs.soniox.com/omnio/limits-and-quotas#max-audio-message-size).
+
+          - `tool_setup_failed`: the server could not set up the tools, for
+          example because it failed to list the tools of an MCP server.
+
+          - `server_error`: a failure occurred on the server.
+
+          - `server_shutdown`: the server shut down.
+  message:
+    anyOf:
+      - type: string
+      - type: 'null'
+    description: >-
+      A human-readable explanation, or `null` when `reason` is sufficient. The
+      text may change between releases.
+required:
+  - type
+  - reason
+  - message
+type: object
+```
+
+#### `error`
+
+The server sends this message when a fatal error occurs.
+
+If the error occurs before the interaction starts, during authentication or while the server processes `create` or `resume`, the server closes the connection right after sending `error`.
+If the error occurs during the interaction, the server sends [`interaction_ended`](#interaction_ended) after `error`, and then closes the connection.
+In both cases, the server closes the connection with the close code `1000`.
+
+Clients should branch on `error_type`. Support requests should include the `request_id`.
+See [Error types](#error-types) and [Errors](/api-reference/errors).
+
+Example `error` message (`application/json`):
+
+```json
+{
+  "type": "error",
+  "error_code": 401,
+  "error_type": "unauthenticated",
+  "error_message": "Invalid API key.",
+  "more_info": "https://soniox.com/docs/api-reference/errors#unauthenticated",
+  "request_id": "3f9d1c2e-7b0a-4f7e-9a51-2c64d0b8e1aa"
+}
+```
+
+Schema of the `error` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: error
+    type: string
+  error_code:
+    description: The HTTP status code of the error, such as 400.
+    type: integer
+  error_type:
+    description: >-
+      The type of the error, which stays stable across releases. The server
+      sends the following error types over the WebSocket, each with its
+      `error_code`:
+
+
+      - `invalid_request` (400): Before the interaction starts, the client sent
+      a `create` or `resume` message that is invalid or not JSON, or sent a
+      message of another type as its first message.
+        During the interaction, the client sent an audio message larger than the [maximum size of an audio message](https://docs.soniox.com/omnio/limits-and-quotas#max-audio-message-size), or the server could not set up the tools.
+        During the interaction, the server then sends `interaction_ended` with reason `invalid_request` or `tool_setup_failed`.
+      - `model_not_available` (400): The client specified an unknown model in
+      `create`, or specified in `resume` an interaction whose model is no longer
+      available.
+
+      - `voice_not_found`, `voice_not_ready`, `voice_not_prepared`,
+      `voice_failed` (400):
+        The server cannot use the cloned voice that the client specified in `create`, or the cloned voice of the interaction that the client specified in `resume`.
+      - `unauthenticated` (401): The client did not send a key, sent a malformed
+      or wrong key, or sent a malformed `interaction_id`.
+        The server also sends this error type if the client sends a temporary key without the `interaction_id` the key was created for,
+        or a temporary key that was already used, has expired, or belongs to another interaction.
+      - `organization_balance_exhausted`,
+      `organization_monthly_budget_exhausted`,
+        `project_monthly_budget_exhausted` (402): The balance of the organization, or the corresponding budget, is exhausted.
+      - `permission_denied` (403): The project API key does not have the
+      necessary permission.
+
+      - `interaction_not_found` (404): The client specified in `resume` an
+      interaction that does not exist in this project, or an interaction that
+      never connected.
+
+      - `request_timeout` (408): The client did not send a `create` or `resume`
+      message within 10 seconds of connecting.
+
+      - `interaction_in_progress` (409): The client specified in `resume` an
+      interaction that has not ended.
+
+      - `interaction_not_resumable` (409): The client specified in `resume` an
+      interaction that was created with an earlier version of the API.
+
+      - `limit_exceeded` (429): The project reached a limit on the rate of
+      connections opened with a project API key, on concurrent interactions, or
+      on stored interactions.
+
+      - `internal_error` (500): A failure occurred on the Soniox side. During
+      the interaction, the server then sends `interaction_ended` with reason
+      `server_error`.
+
+      - `service_unavailable` (503): The server is at capacity or shutting down.
+      Clients should retry later.
+    type: string
+  error_message:
+    description: A human-readable explanation. The text may change between releases.
+    type: string
+  more_info:
+    description: A link to the documentation of the error type.
+    type: string
+  request_id:
+    description: >-
+      The ID of the interaction, if an interaction exists at the time of the
+      error.
+
+      The server leaves out the field when no interaction exists yet, for
+      example when the server rejects a `create` message,
+
+      refuses a `resume` message with `interaction_in_progress`, or rejects a
+      connection with a project API key before the client creates or resumes an
+      interaction.
+    type: string
+  validation_errors:
+    description: >-
+      The problems with the fields of a rejected `create` or `resume` message,
+      one item per problem.
+
+      The server includes `validation_errors` only if it rejected the message
+      because of problems with its fields.
+    items:
+      description: >-
+        One problem with a `create` or `resume` message. The REST API reports
+        the same problems for
+
+        the same body in its `validation_errors`.
+      properties:
+        error_type:
+          description: >-
+            The type of the problem, as the REST API reports it, such as
+            `missing`, `value_error`, `literal_error` or `string_too_long`.
+
+            The set of types is open: the server may report types that this
+            document does not list, and clients should not rely on a fixed list.
+          type: string
+        location:
+          description: The path of the field with the problem, such as `language_hints.0`.
+          type: string
+        message:
+          description: A human-readable explanation of the problem.
+          type: string
+      required:
+        - error_type
+        - location
+        - message
+      type: object
+    type: array
+required:
+  - type
+  - error_code
+  - error_type
+  - error_message
+  - more_info
+type: object
+```
+
+#### `message_rejected`
+
+The server sends this message when it cannot use a message the client sent. The server drops that message, and the interaction continues.
+
+* `invalid_json`: the message is not valid JSON.
+* `invalid_message`: the message is valid JSON, but not a usable message. For example, the message is not an object, is nested too deeply,
+  contains a non-finite number, or is of a known type but has a missing or mistyped field.
+* `unknown_type`: the message has no `type`, or has a type that the server does not accept during the interaction, including `create` and `resume`.
+
+If the server rejects a `tool_result`, the tool call stays open.
+
+Example `message_rejected` message (`application/json`):
+
+```json
+{
+  "type": "message_rejected",
+  "reason": "invalid_message",
+  "message": "Invalid user_text message: text: Field required",
+  "message_type": "user_text"
+}
+```
+
+Schema of the `message_rejected` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: message_rejected
+    type: string
+  reason:
+    description: >-
+      The reason the server rejected the message:
+
+      `invalid_json` if the message is not valid JSON,
+
+      `invalid_message` if the message is valid JSON but not a usable message
+      (it is not an object, is nested too deeply, contains a non-finite number,
+      or is of a known type but has a missing or mistyped field),
+
+      and `unknown_type` if the message has no `type`, or has a type that the
+      server does not accept during the interaction, including `create` and
+      `resume`.
+    enum:
+      - invalid_json
+      - unknown_type
+      - invalid_message
+    type: string
+  message:
+    description: >-
+      A description of the problem with the message. For `invalid_message`, the
+      description lists each field with a problem.
+
+      The text may change between releases.
+    type: string
+  message_type:
+    anyOf:
+      - enum:
+          - position
+          - tool_result
+          - user_text
+          - event
+          - state
+          - stop_agent_output
+          - stop
+        type: string
+      - type: 'null'
+    description: >-
+      The `type` of the rejected message, if the type is one that the server
+      accepts during the interaction.
+
+      The server sets the field to `null` if the message is not valid JSON, is
+      not a JSON object, is nested too deeply,
+
+      has no `type`, or has a type that the server does not accept during the
+      interaction, such as `create` or `resume`.
+
+      The server always includes the field.
+required:
+  - type
+  - reason
+  - message
+  - message_type
+type: object
+```
+
+### The user \[#the-person]
+
+#### `user_hearing`
+
+The server sends live snapshots of the user's words as Omnio hears them. Clients can display the snapshots as captions.
+Each snapshot replaces the previous one.
+
+The server sends an empty snapshot when it retracts the words, when the words enter the conversation,
+or when Omnio treats the words as an acknowledgement and keeps talking over them.
+
+Example `user_hearing` message (`application/json`):
+
+```json
+{ "type": "user_hearing", "final": "Can I move my", "nonfinal": " cleaning to" }
+```
+
+Schema of the `user_hearing` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: user_hearing
+    type: string
+  final:
+    description: >-
+      The start of the utterance, which the server has finalized and will not
+      change.
+    type: string
+  nonfinal:
+    description: >-
+      The rest of the utterance after `final`, which the server may still
+      change.
+    type: string
+required:
+  - type
+  - final
+  - nonfinal
+type: object
+```
+
+#### `user_input`
+
+The server sends this message when the user's words enter the conversation as final.
+Clients should display the words in place of the [`user_hearing`](#user_hearing) caption.
+
+The server usually sends one `user_input` for one continuous stretch of user input, once the user has finished speaking or has sent typed text.
+If Omnio acted while the user was still speaking, for example by calling a tool with a value the user had just said, or by talking over the user,
+the server splits the user input into pieces. The server sends one `user_input` for each piece, with the messages about Omnio's actions between them.
+If the client sends an [`event`](#event) with `allow_interrupting_user`, the server can split the user input the same way.
+
+Example `user_input` message (`application/json`):
+
+```json
+{ "type": "user_input", "text": "Can I move my cleaning to Thursday?", "typed": false }
+```
+
+Schema of the `user_input` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: user_input
+    type: string
+  text:
+    description: >-
+      The user's words. If Omnio acted while the user was still speaking, the
+      server sends one continuous stretch of user input as several `user_input`
+      messages,
+
+      with the messages about Omnio's actions between them.
+    type: string
+  typed:
+    description: >-
+      `true` if the user typed the input instead of speaking it, including an
+      input in which the user both spoke and typed.
+
+      The `user_input` item of the
+      [transcript](https://docs.soniox.com/api-reference/interactions/get_interaction_transcript)
+      has the same value.
+    type: boolean
+required:
+  - type
+  - text
+  - typed
+type: object
+```
+
+#### `event_recorded`
+
+The server sends this message when an [event](#event) that the client sent enters the conversation, at the place of the event in the conversation.
+The `source` and `content` fields match the ones the client sent.
+
+Example `event_recorded` message (`application/json`):
+
+```json
+{
+  "type": "event_recorded",
+  "source": "user",
+  "content": "{\"type\":\"appointment_selected\",\"id\":\"slot_42\"}"
+}
+```
+
+Schema of the `event_recorded` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: event_recorded
+    type: string
+  content:
+    description: The event, as Omnio reads it.
+    type: string
+  source:
+    allOf:
+      - enum:
+          - user
+          - system
+        type: string
+        description: >-
+          The origin of an event.
+
+
+          - `user`: something the user did besides speaking, such as clicking a
+          button.
+
+          - `system`: something that happened elsewhere, such as an order that
+          shipped.
+    description: >-
+      Whether the user caused the event (`user`), or the event happened
+      elsewhere (`system`).
+required:
+  - type
+  - content
+  - source
+type: object
+```
+
+#### `user_text_rejected`
+
+The server sends this message when it drops a [`user_text`](#user_text) message. The interaction continues.
+The client may send the text again later, or send a shorter text.
+
+Example `user_text_rejected` message (`application/json`):
+
+```json
+{ "type": "user_text_rejected", "reason": "rate_limited", "message": "..." }
+```
+
+Schema of the `user_text_rejected` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: user_text_rejected
+    type: string
+  reason:
+    description: >-
+      The reason the server rejected the text:
+
+      `too_long` if the text exceeds the [maximum length of user
+      text](https://docs.soniox.com/omnio/limits-and-quotas#max-user-text-length),
+
+      `rate_limited` if the client exceeded the [user text
+      rate](https://docs.soniox.com/omnio/limits-and-quotas#user-text-and-event-rate),
+
+      and `typing_disabled` if `typing_enabled` is not set for the interaction.
+    enum:
+      - too_long
+      - rate_limited
+      - typing_disabled
+    type: string
+  message:
+    description: A human-readable explanation. The text may change between releases.
+    type: string
+required:
+  - type
+  - reason
+  - message
+type: object
+```
+
+#### `event_rejected`
+
+The server sends this message when it drops an [event](#event). The interaction continues.
+
+Example `event_rejected` message (`application/json`):
+
+```json
+{ "type": "event_rejected", "reason": "events_disabled", "message": "..." }
+```
+
+Schema of the `event_rejected` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: event_rejected
+    type: string
+  reason:
+    description: >-
+      The reason the server rejected the event:
+
+      `too_long` if the content exceeds the [maximum length of user
+      text](https://docs.soniox.com/omnio/limits-and-quotas#max-user-text-length),
+
+      `rate_limited` if the client exceeded the [event
+      rate](https://docs.soniox.com/omnio/limits-and-quotas#user-text-and-event-rate),
+
+      and `events_disabled` if the field for the source of the event,
+      `user_events_enabled` or `system_events_enabled`, is not `true` for the
+      interaction.
+    enum:
+      - too_long
+      - rate_limited
+      - events_disabled
+    type: string
+  message:
+    description: A human-readable explanation. The text may change between releases.
+    type: string
+required:
+  - type
+  - reason
+  - message
+type: object
+```
+
+#### `state_rejected`
+
+The server sends this message when it drops a [`state`](#state) message. The name keeps its earlier content, and the interaction continues.
+After a `rate_limited` rejection, the client should send the latest content of the name again a little later.
+
+Example `state_rejected` message (`application/json`):
+
+```json
+{
+  "type": "state_rejected",
+  "reason": "too_long",
+  "name": "booking_form",
+  "message": "..."
+}
+```
+
+Schema of the `state_rejected` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: state_rejected
+    type: string
+  reason:
+    description: >-
+      The reason the server rejected the state:
+
+      `too_long` if the content exceeds 4,000 bytes in UTF-8,
+
+      `rate_limited` if the client exceeded the [state update
+      rate](https://docs.soniox.com/omnio/limits-and-quotas#state-update-rate),
+
+      and `too_many_names` if the interaction already holds the maximum number
+      of names.
+    enum:
+      - too_long
+      - rate_limited
+      - too_many_names
+    type: string
+  name:
+    description: The `name` of the rejected message.
+    type: string
+  message:
+    description: A human-readable explanation. The text may change between releases.
+    type: string
+required:
+  - type
+  - reason
+  - name
+  - message
+type: object
+```
+
+### Omnio's speech \[#omnios-speech]
+
+Each thing Omnio says is an output, numbered by `output_index` from `0` on this connection. Numbers always increase but can skip a value. An output arrives as `agent_output_start`, then `agent_output_text` and `agent_output_audio` chunks, then `agent_output_text_end` and `agent_output_end`. If the output is stopped, `agent_output_cancel` and `agent_output_heard` follow. See [running a conversation](/omnio/conversation).
+
+An output can start when nothing came in: Omnio checks back after a quiet stretch, and follows up at a time it set itself, such as for a reminder. It can also start while the user is still speaking: Omnio can respond to the words the user has said so far, or to an [event](#event) sent with `allow_interrupting_user`. The user's turn then arrives as several [`user_input`](#user_input) messages.
+
+#### `agent_output_start`
+
+The server sends this message when Omnio begins a new output.
+All later `agent_output_*` messages about the output, and all [`position`](#position) messages the client sends about it,
+identify the output by its `output_index`. The server numbers Omnio's outputs on this connection in increasing order, starting from 0, and may skip values.
+
+For each output, the server sends `agent_output_start`, then `agent_output_text` and `agent_output_audio` chunks, then `agent_output_text_end` and `agent_output_end`.
+For an output that Omnio, the user or the client stops, the server also sends `agent_output_cancel` and `agent_output_heard`.
+
+The server may send a new `agent_output_start` while the client is still playing the previous output.
+Clients should queue the new output, and play it right after the previous one, without a gap.
+See [Running a conversation](/omnio/conversation).
+
+Omnio can start an output without any new input from the client, such as after a silence.
+Omnio can also start an output while the user is still speaking, to respond to the words the user has said so far,
+or to an [`event`](#event) that the client sent with `allow_interrupting_user`.
+
+Example `agent_output_start` message (`application/json`):
+
+```json
+{ "type": "agent_output_start", "output_index": 4 }
+```
+
+Schema of the `agent_output_start` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_start
+    type: string
+  output_index:
+    description: >-
+      The index of the new output. The server numbers Omnio's outputs on this
+      connection in increasing order, starting from 0, and may skip values.
+    type: integer
+required:
+  - type
+  - output_index
+type: object
+```
+
+#### `agent_output_text`
+
+The server sends the text of the output in chunks, in the order Omnio speaks the text.
+The server sends the text ahead of the audio that speaks it. Clients that align the displayed text with the audio should set `return_timestamps`.
+See [Word timings](/omnio/playback-and-interruptions#word-timings).
+
+Example `agent_output_text` message (`application/json`):
+
+```json
+{ "type": "agent_output_text", "output_index": 4, "text": "Thursday at ten " }
+```
+
+Schema of the `agent_output_text` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_text
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  text:
+    description: The next chunk of the output's text.
+    type: string
+required:
+  - type
+  - output_index
+  - text
+type: object
+```
+
+#### `agent_output_audio`
+
+The server sends the audio of the output in chunks, base64-encoded in the output format of the interaction.
+The server may send an empty `audio` field when the message carries only `timestamps`.
+
+Example `agent_output_audio` message (`application/json`):
+
+```json
+{
+  "type": "agent_output_audio",
+  "output_index": 4,
+  "audio": "<base64-audio-bytes>",
+  "timestamps": null
+}
+```
+
+Schema of the `agent_output_audio` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_audio
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  audio:
+    description: >-
+      The audio chunk, base64-encoded in the output format of the interaction.
+      The server may send an empty string.
+    type: string
+  timestamps:
+    anyOf:
+      - description: >-
+          The timing of the characters in one audio chunk. This object has the
+          same shape and field names as the `timestamps` object of the TTS
+          WebSocket API.
+        properties:
+          characters:
+            description: The characters of the chunk, in speaking order.
+            items:
+              type: string
+            type: array
+          character_start_times_seconds:
+            description: >-
+              The time each character starts, in seconds from the start of the
+              output's audio.
+            items:
+              type: number
+            type: array
+          character_end_times_seconds:
+            description: >-
+              The time each character ends, in seconds from the start of the
+              output's audio.
+            items:
+              type: number
+            type: array
+        required:
+          - characters
+          - character_start_times_seconds
+          - character_end_times_seconds
+        type: object
+      - type: 'null'
+    description: >-
+      The timing of the characters in the chunk. `null` unless
+      `return_timestamps` is set for the interaction.
+required:
+  - type
+  - output_index
+  - audio
+  - timestamps
+type: object
+```
+
+#### `agent_output_text_end`
+
+The server sends the whole text of the output after the last text chunk.
+Clients should replace the text chunks they collected with this text.
+
+Example `agent_output_text_end` message (`application/json`):
+
+```json
+{
+  "type": "agent_output_text_end",
+  "output_index": 4,
+  "text": "Thursday at ten works. Shall I book it?"
+}
+```
+
+Schema of the `agent_output_text_end` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_text_end
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  text:
+    description: The whole text of the output.
+    type: string
+required:
+  - type
+  - output_index
+  - text
+type: object
+```
+
+#### `agent_output_end`
+
+The server sends this message after the last audio chunk of the output.
+Clients should finish playing the audio they have buffered for the output.
+
+Example `agent_output_end` message (`application/json`):
+
+```json
+{ "type": "agent_output_end", "output_index": 4 }
+```
+
+Schema of the `agent_output_end` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_end
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+required:
+  - type
+  - output_index
+type: object
+```
+
+#### `agent_output_cancel`
+
+The server sends this message to cancel one of Omnio's outputs.
+
+The client must stop playing the output immediately, and drop its unplayed audio, even if the server has already sent `agent_output_end` for the output.
+The client should fade the audio out over a short time, such as 10 to 100 milliseconds, instead of stopping it at full volume, which the user hears as a click.
+Then the client must send a [`position`](#position) message with `done: true` for the output.
+The client must count the faded audio as played in that position.
+If the client has already sent `done: true` for the output, the client does not need to send it again.
+
+Clients must handle the cancellation the same way regardless of `cause`, and should use `cause` only for display.
+For example, clients can use `cause` to avoid marking an output as interrupted by the user when the user did not interrupt it.
+
+After `agent_output_cancel`, the server sends [`agent_output_heard`](#agent_output_heard).
+
+Example `agent_output_cancel` message (`application/json`):
+
+```json
+{ "type": "agent_output_cancel", "output_index": 4, "cause": "user" }
+```
+
+Schema of the `agent_output_cancel` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_cancel
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  cause:
+    allOf:
+      - enum:
+          - user
+          - agent
+          - app
+          - error
+          - shutdown
+        type: string
+        description: >-
+          The cause of the cancellation of one of Omnio's outputs.
+
+
+          - `user`: the user talked over the output, or typed.
+
+          - `agent`: Omnio stopped its own speech, for example to respond to an
+          event or a tool result.
+
+          - `app`: the client sent `stop_agent_output`.
+
+          - `error`: the server stopped the output because of a failure.
+
+          - `shutdown`: the interaction ended.
+    description: The cause of the cancellation.
+required:
+  - type
+  - output_index
+  - cause
+type: object
+```
+
+#### `agent_output_heard`
+
+After cancelling an output, the server sends part of the transcript of the output that it believes (based on the position reports of the client) the user has actually heard.
+Clients should replace the displayed text of the output with this text.
+If the text is empty, Omnio believes the user heard none of the output, and clients should remove the output from their display.
+
+This is always the last message the server sends for that `output_index`.
+
+Example `agent_output_heard` message (`application/json`):
+
+```json
+{ "type": "agent_output_heard", "output_index": 4, "text": "Thursday at ten" }
+```
+
+Schema of the `agent_output_heard` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: agent_output_heard
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  text:
+    description: The part of the output's text that the user heard.
+    type: string
+required:
+  - type
+  - output_index
+  - text
+type: object
+```
+
+### Tools
+
+Whoever runs a tool, your client sees each call's progress. `tool_call` arrives only for `function` tools, which your client runs. See [tools](/omnio/tools).
+
+#### `tool_start`
+
+The server sends this message when Omnio starts a call to a tool of any kind.
+Clients can use this message for display: whichever party runs the tool, the client can follow the progress of each call by its `call_id`.
+See [Tools](/omnio/tools).
+
+Example `tool_start` message (`application/json`):
+
+```json
+{
+  "type": "tool_start",
+  "call_id": "call_find_slots_1",
+  "name": "find_slots",
+  "arguments": "{\"after\":\"Thursday\"}"
+}
+```
+
+Schema of the `tool_start` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: tool_start
+    type: string
+  call_id:
+    description: >-
+      The ID of the call. The server repeats this ID in every later message
+      about the call.
+    type: string
+  name:
+    description: The name of the tool.
+    type: string
+  arguments:
+    description: The arguments Omnio chose for the call, as JSON text.
+    type: string
+required:
+  - type
+  - call_id
+  - name
+  - arguments
+type: object
+```
+
+#### `tool_call`
+
+The server sends this message when Omnio calls a `function` tool.
+The client should parse and validate `arguments` before acting on them. The client must run the tool,
+and answer with [`tool_result`](#tool_result) within the `timeout_seconds` of the tool.
+
+The server never sends `tool_call` for `webhook` and `mcp` tools, because the server runs those tools itself.
+
+Example `tool_call` message (`application/json`):
+
+```json
+{
+  "type": "tool_call",
+  "call_id": "call_show_options_1",
+  "name": "show_options",
+  "arguments": "{\"results\":[...]}"
+}
+```
+
+Schema of the `tool_call` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: tool_call
+    type: string
+  call_id:
+    description: The ID of the call. The client must repeat this ID in its `tool_result`.
+    type: string
+  name:
+    description: The name of the tool.
+    type: string
+  arguments:
+    description: The arguments Omnio chose for the call, as JSON text.
+    type: string
+required:
+  - type
+  - call_id
+  - name
+  - arguments
+type: object
+```
+
+#### `tool_pending`
+
+The server sends this message repeatedly while the tool call is waiting for its result.
+
+Example `tool_pending` message (`application/json`):
+
+```json
+{ "type": "tool_pending", "call_id": "call_find_slots_1" }
+```
+
+Schema of the `tool_pending` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: tool_pending
+    type: string
+  call_id:
+    description: The ID the server assigned to the tool call in `tool_start`.
+    type: string
+required:
+  - type
+  - call_id
+type: object
+```
+
+#### `tool_cancel`
+
+The server sends this message when the tool call times out, or when the interaction ends while the call is running.
+The client should stop working on the call if possible.
+The server ignores a `tool_result` that the client sends after `tool_cancel`.
+
+Example `tool_cancel` message (`application/json`):
+
+```json
+{ "type": "tool_cancel", "call_id": "call_find_slots_1" }
+```
+
+Schema of the `tool_cancel` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: tool_cancel
+    type: string
+  call_id:
+    description: The ID the server assigned to the tool call in `tool_start`.
+    type: string
+required:
+  - type
+  - call_id
+type: object
+```
+
+#### `tool_result`
+
+The server sends this message with the outcome it recorded in the conversation for the tool call.
+This is always the last message the server sends for that `call_id`.
+
+This message is distinct from the [`tool_result`](#tool_result) message the client sends.
+
+Example `tool_result` message (`application/json`):
+
+```json
+{
+  "type": "tool_result",
+  "call_id": "call_find_slots_1",
+  "status": "ok",
+  "output": "{\"slots\":[...]}"
+}
+```
+
+Schema of the `tool_result` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: tool_result
+    type: string
+  call_id:
+    description: The ID the server assigned to the tool call in `tool_start`.
+    type: string
+  status:
+    allOf:
+      - enum:
+          - ok
+          - error
+          - cancelled
+        type: string
+        description: >-
+          The outcome of a tool call.
+
+
+          - `ok`: the tool returned its output.
+
+          - `error`: the call failed or timed out. For a call that timed out,
+          the output is `no result arrived in time`.
+
+          - `cancelled`: the interaction ended while the call was running,
+          before the tool returned any output.
+    description: The outcome of the call.
+  output:
+    description: >-
+      The text Omnio read as the outcome of the call: the result of the tool, or
+      a description of the error. Empty for a cancelled call.
+    type: string
+required:
+  - type
+  - call_id
+  - status
+  - output
+type: object
+```
+
+***
+
+## WebRTC data channel
+
+An interaction created with the `webrtc` transport can run over a WebRTC peer connection instead of the WebSocket. The data channel `interactions` carries the messages on this page as text, except the audio, `create`, `resume`, and `position`. The server also sends the following messages on the data channel only. See [WebRTC](/omnio/webrtc).
+
+### `playback_position`
+
+The server sends this message only on the data channel.
+The server plays Omnio's speech on the audio track of the peer connection, and reports how far the user has heard each output, with the fields of [`position`](#position).
+The server sends the message about every 250 ms of played audio, when an output has no more audio to play, when an output ends, and after [`agent_output_cancel`](#agent_output_cancel).
+Clients can use the reports to reveal Omnio's text as Omnio speaks.
+
+Example `playback_position` message (`application/json`):
+
+```json
+{ "type": "playback_position", "output_index": 4, "played_s": 1.75, "done": false }
+```
+
+Schema of the `playback_position` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: playback_position
+    type: string
+  output_index:
+    description: The index the server assigned to the output in `agent_output_start`.
+    type: integer
+  played_s:
+    description: >-
+      The number of seconds of the output's audio that the user has heard, by
+      the estimate of the server, counted from the start of the output.
+    type: number
+  done:
+    description: >-
+      `true` when the user has heard the output to its end, or when the server
+      has stopped the output after `agent_output_cancel`.
+    type: boolean
+required:
+  - type
+  - output_index
+  - played_s
+  - done
+type: object
+```
+
+### `ice_restart`
+
+The server sends this message only on the data channel, to ask the client to restart ICE.
+The client should restart ICE when it receives this message, whatever the `reason`, and send the new offer to the session URL of the peer connection.
+The interaction continues on the new network path.
+The server sends the message again while the peer connection stays on the network path that the server asked the client to leave.
+If the client does not restart ICE, the peer connection may break, and the server then ends the interaction with the end reason `client_disconnect`.
+See [Recover from a network change](/omnio/webrtc#recover-from-a-network-change).
+
+Example `ice_restart` message (`application/json`):
+
+```json
+{ "type": "ice_restart", "reason": "turn_draining" }
+```
+
+Schema of the `ice_restart` message (YAML Structural Definition of the `application/json` payload):
+
+```yaml
+properties:
+  type:
+    const: ice_restart
+    type: string
+  reason:
+    description: >-
+      The reason why the server asks for the restart.
+
+      `turn_draining` indicates that the TURN server that relays the peer
+      connection will shut down.
+
+      The server may add new reasons, and clients should restart ICE for any
+      reason.
+    type: string
+required:
+  - type
+  - reason
+type: object
+```
+
+***
+
+## Connection health
+
+* The server sends WebSocket pings. A client that doesn't answer them is disconnected, and the interaction ends as `client_disconnect`. WebSocket libraries and browsers answer pings on their own.
+* Read messages as fast as they arrive. If the messages that wait to be sent to the client exceed the [unread message limit](/omnio/limits-and-quotas#unread-message-limit), the server ends the interaction with `client_stalled`.
+
+***
+
+## Error types
+
+Errors that arrive as an [`error`](#error) message:
+
+| `error_type`                                                                                                                                                                                                                                                                                   | Code | When                                                                                                         |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ------------------------------------------------------------------------------------------------------------ |
+| [`invalid_request`](/api-reference/errors#invalid-request)                                                                                                                                                                                                                                     | 400  | The `create` or `resume` message is invalid, or an audio message is over the size limit.                     |
+| [`model_not_available`](/api-reference/errors#model-not-available)                                                                                                                                                                                                                             | 400  | Unknown interaction model.                                                                                   |
+| [`voice_not_found`](/api-reference/errors#voice-not-found), [`voice_not_ready`](/api-reference/errors#voice-not-ready), [`voice_not_prepared`](/api-reference/errors#voice-not-prepared), [`voice_failed`](/api-reference/errors#voice-failed)                                                 | 400  | The custom voice can't be used.                                                                              |
+| [`unauthenticated`](/api-reference/errors#unauthenticated)                                                                                                                                                                                                                                     | 401  | Missing or wrong key. A temporary key that was already used, has expired, or belongs to another interaction. |
+| [`organization_balance_exhausted`](/api-reference/errors#organization-balance-exhausted), [`organization_monthly_budget_exhausted`](/api-reference/errors#organization-monthly-budget-exhausted), [`project_monthly_budget_exhausted`](/api-reference/errors#project-monthly-budget-exhausted) | 402  | Balance or budget exhausted.                                                                                 |
+| [`permission_denied`](/api-reference/errors#permission-denied)                                                                                                                                                                                                                                 | 403  | The API key lacks the necessary permission.                                                                  |
+| [`interaction_not_found`](/api-reference/errors#interaction-not-found)                                                                                                                                                                                                                         | 404  | `resume` names no interaction in this project, or one that never connected.                                  |
+| [`request_timeout`](/api-reference/errors#request-timeout)                                                                                                                                                                                                                                     | 408  | No `create` or `resume` message within 10 seconds.                                                           |
+| [`interaction_in_progress`](/api-reference/errors#interaction-in-progress)                                                                                                                                                                                                                     | 409  | `resume` names an interaction that hasn't ended.                                                             |
+| [`interaction_not_resumable`](/api-reference/errors#interaction-not-resumable)                                                                                                                                                                                                                 | 409  | `resume` names an interaction created with an earlier version of the API.                                    |
+| [`limit_exceeded`](/api-reference/errors#limit-exceeded)                                                                                                                                                                                                                                       | 429  | A rate, concurrent interactions, or stored interactions limit was reached.                                   |
+| [`internal_error`](/api-reference/errors#internal-error)                                                                                                                                                                                                                                       | 500  | Failure on the Soniox side.                                                                                  |
+| [`service_unavailable`](/api-reference/errors#service-unavailable)                                                                                                                                                                                                                             | 503  | The server is busy or restarting. Retry.                                                                     |
+
+Problems that don't end the interaction have their own messages instead: [`message_rejected`](#message_rejected), [`user_text_rejected`](#user_text_rejected), [`event_rejected`](#event_rejected), and [`state_rejected`](#state_rejected).

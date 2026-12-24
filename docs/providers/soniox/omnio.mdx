@@ -1,0 +1,33 @@
+# Soniox Omnio
+URL: /omnio
+
+Soniox Omnio is a real-time interaction model that combines speech, text, screen context, state, and events in one interaction.
+
+Soniox Omnio is a real-time interaction model for building applications that understand people and interact with them naturally. It brings speech, text, screen context, state, and events into one continuous interaction.
+
+Omnio decides when to listen, speak, ask questions, present information, act, or wait, and works with the application interface, application state, business logic, and tools in real time.
+
+Omnio follows all inputs in real time and responds as the task unfolds. Instead of relying on conversation alone, voice agents powered by Omnio understand what the user sees, what they do, and what happens across the application, elevating the quality of their responses and the precision of their actions.
+
+## Core capabilities
+
+| Capability                                  | What it enables                                                                                                                                                                                                                                                                             |
+| ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Full duplex**                             | A user can interrupt Omnio mid-sentence to correct an order number. Omnio can tell that correction apart from a brief acknowledgment and adjust its response. Omnio can also act and speak while the user is still talking, such as looking up a booking code as soon as the user says it.  |
+| **Conversational timing**                   | Omnio can ask a follow-up when a detail is missing, wait when someone stops mid-sentence, give someone time to compare options, or speak as soon as a tool result is available.                                                                                                             |
+| **Time awareness**                          | Omnio knows when each part of the conversation happened. Omnio can check back when a question goes unanswered, tell how long someone has been quiet, and follow up at an agreed time, such as a reminder in ten minutes.                                                                    |
+| **Speech, text, and screen context**        | A user can describe a problem aloud, type a reference number, and select an item on screen. Omnio connects the three inputs through the state and the selections the application reports.                                                                                                   |
+| **Instructions and approvals**              | The instructions define the procedure Omnio follows, such as reading back an address and asking permission before submitting an order. The service that runs the action must enforce permissions.                                                                                           |
+| **Asynchronous tool use**                   | Omnio can check availability while the conversation continues. Independent calls can run at the same time, and Omnio adjusts the next tool call when the user adds a new constraint.                                                                                                        |
+| **Structured presentation**                 | The application defines the arguments of a display tool. Omnio calls the display tool to present a comparison, a list, or a form. The application renders the content and reports the rendered content as the tool result.                                                                  |
+| **Event-driven responses**                  | The application reports a tap as a user event, so Omnio knows the option someone picked. The backend can send a system event reporting that a payment succeeded, and Omnio can then tell the user. Omnio considers an urgent event at once, and can respond even while someone is speaking. |
+| **Corrections, cancellations, and handoff** | When a constraint changes mid-search, Omnio can start a new search. Omnio can also request a cancellation or a transfer through a tool the application provides. The tool result reports whether the action succeeded.                                                                      |
+| **External LLMs and agents**                | Omnio can call an external LLM or agent through a tool for complex tasks such as research, coding, or deep reasoning. Calls run asynchronously, so Omnio continues interacting with the user while receiving progress updates and results through system events.                            |
+| **Playback awareness and continuity**       | Omnio uses playback reports to track the part of its speech someone heard before an interruption. The application can resume an ended interaction later, on the same or another device.                                                                                                     |
+| **Voices**                                  | Choose a Soniox voice or a cloned voice, and describe the desired tone in the instructions.                                                                                                                                                                                                 |
+
+## Interactions API
+
+Omnio can be accessed through the [Interactions API](/api-reference/interactions). Each session is an **interaction**.
+
+An interaction runs over a single connection, which carries audio, text, tool calls, events, and state messages in both directions. An interaction can be resumed at any time, and the conversation continues with the complete history.
