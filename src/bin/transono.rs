@@ -23,6 +23,7 @@ use transono::providers::azure::{AzureConfig, AzureProvider};
 use transono::providers::elevenlabs::{ElevenLabsConfig, ElevenLabsProvider};
 use transono::providers::gladia::{GladiaConfig, GladiaProvider};
 use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
+use transono::providers::inworld::{InworldConfig, InworldProvider};
 use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
 };
@@ -36,7 +37,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai or gladia
+    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia or inworld
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -81,6 +82,14 @@ async fn main() -> Result<()> {
             let forward = XaiProvider::new(config.clone());
             config.with_target_language(language_self);
             let back = XaiProvider::new(config);
+            run_app(forward, back, language).await
+        }
+        "inworld" => {
+            let mut config = InworldConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = InworldProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = InworldProvider::new(config);
             run_app(forward, back, language).await
         }
         "gladia" => {
@@ -140,7 +149,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai or gladia",
+            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia or inworld",
             other
         )),
     }
