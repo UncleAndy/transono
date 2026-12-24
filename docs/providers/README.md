@@ -2,7 +2,7 @@
 
 **Дата снятия документации:** 2026-12-24
 **Область:** `transono` (Rust, realtime speech translation)
-**Статус:** исследование и план; код проекта в рамках этой работы не изменялся.
+**Статус:** реализованы Gemini Live, Palabra и xAI Grok Voice; выбор провайдера доступен в `transono --provider`; план по остальным провайдерам ниже.
 
 Официальные документация и спецификации провайдеров сохранены рядом, в
 подкаталогах `docs/providers/<provider>/`. Перечень источников и соответствие
@@ -25,9 +25,12 @@ Runtime        runtime (AudioLink / AudioSplitter / AudioMixer)
 Приложение     bin/transono (две линии RU↔EN, OpenAI Translation)
 ```
 
-Конкретные провайдеры: `providers::openai::realtime` и
-`providers::openai::translation`. Оба используют WebSocket и JSON-текстовые
-кадры, аудио — base64 PCM16 24 кГц моно.
+Конкретные провайдеры: `providers::openai::realtime`,
+`providers::openai::translation`, `providers::google::live` (Gemini Live
+Translate, 16 кГц вход / 24 кГц выход), `providers::palabra` (Palabra S2S,
+настраиваемый вход / 24 кГц выход) и `providers::xai` (Grok Voice,
+prompt-driven интерпретатор, 24 кГц). Все используют WebSocket и
+JSON-текстовые кадры с base64 PCM16.
 
 ### 1.2 Сильные стороны, которые нужно сохранить
 
@@ -50,7 +53,7 @@ Runtime        runtime (AudioLink / AudioSplitter / AudioMixer)
 | Ошибки уходят в `eprintln!` / `expect` | `session.rs` | Ошибка провайдера не доходит до приложения как событие; `expect("encoder missing")` — паника в рантайме. |
 | Нет переподключения/keepalive | сессии | У Gemini, Soniox, Azure, AWS есть inactivity timeout/ограничение сессии; без keepalive/переподключения сессия умирает молча. |
 | Аутентификация только «Bearer/заголовки» | конфиги | Нужны query-token, `xi-api-key`, Azure Entra token, ephemeral tokens, AWS SigV4. |
-| Нет выбора провайдера в бинарнике | `bin/transono.rs` | Провайдер и языки захардкожены (`"en"`, `"ru"`, OpenAI Translation). |
+| ~~Нет выбора провайдера в бинарнике~~ | `bin/transono.rs` | **Исправлено:** добавлен `--provider openai\|gemini\|palabra\|xai`; языки по-прежнему фиксированы (`en` ↔ `ru`). |
 
 ---
 
