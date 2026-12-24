@@ -18,6 +18,7 @@ use transono::console::ConsoleApp;
 use transono::core::provider::Provider;
 use transono::ctl::create_backend;
 use transono::line::TranslationLine;
+use transono::providers::azure::{AzureConfig, AzureProvider};
 use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
 use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
@@ -30,7 +31,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra or xai
+    /// Translation backend: openai, gemini, palabra, xai or azure
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -77,6 +78,14 @@ async fn main() -> Result<()> {
             let back = XaiProvider::new(config);
             run_app(forward, back, language).await
         }
+        "azure" => {
+            let mut config = AzureConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = AzureProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = AzureProvider::new(config);
+            run_app(forward, back, language).await
+        }
         "palabra" => {
             let mut config = PalabraConfig::from_env()?;
             config.with_target_language(language);
@@ -86,7 +95,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra or xai",
+            "unknown provider '{}': expected openai, gemini, palabra, xai or azure",
             other
         )),
     }
