@@ -2,7 +2,7 @@
 
 **Дата снятия документации:** 2026-12-24
 **Область:** `transono` (Rust, realtime speech translation)
-**Статус:** реализованы Gemini Live, Palabra, xAI Grok Voice, Azure Voice Live, Soniox (STT-перевод + TTS-каскад), ElevenLabs Realtime Translation, Speechmatics (текстовый перевод), AssemblyAI (стриминг + LLM Gateway) и Gladia Live (REST init + WebSocket, текстовый перевод); выбор провайдера доступен в `transono --provider`; план по остальным провайдерам ниже.
+**Статус:** реализованы Gemini Live, Palabra, xAI Grok Voice, Azure Voice Live, Soniox (STT-перевод + TTS-каскад), ElevenLabs Realtime Translation, Speechmatics, AssemblyAI, Gladia Live и Inworld Realtime; выбор провайдера доступен в `transono --provider`; план по остальным провайдерам ниже.
 
 Официальные документация и спецификации провайдеров сохранены рядом, в
 подкаталогах `docs/providers/<provider>/`. Перечень источников и соответствие
@@ -37,7 +37,8 @@ TTS-каскадом: бинарный PCM16 на вход, base64 PCM16 24 кГ
 бинарный PCM16 на вход, текстовый перевод на выход; без синтеза речи) и
 `providers::assemblyai` (Streaming + LLM Gateway: бинарный PCM16 на вход,
 перевод текстом через `llm_gateway`) и `providers::gladia` (Live: `POST /v2/live`
-+ WebSocket, бинарный PCM16 на вход, перевод текстом). Все используют WebSocket и
++ WebSocket, бинарный PCM16 на вход, перевод текстом) и `providers::inworld`
+(Realtime: prompt-driven интерпретатор, 24 кГц PCM16 base64). Все используют WebSocket и
 JSON-текстовые кадры с base64 PCM16.
 
 ### 1.2 Сильные стороны, которые нужно сохранить
@@ -61,7 +62,7 @@ JSON-текстовые кадры с base64 PCM16.
 | Ошибки уходят в `eprintln!` / `expect` | `session.rs` | Ошибка провайдера не доходит до приложения как событие; `expect("encoder missing")` — паника в рантайме. |
 | Нет переподключения/keepalive | сессии | У Gemini, Soniox, Azure, AWS есть inactivity timeout/ограничение сессии; без keepalive/переподключения сессия умирает молча. |
 | Аутентификация только «Bearer/заголовки» | конфиги | Нужны query-token, `xi-api-key`, Azure Entra token, ephemeral tokens, AWS SigV4. |
-| ~~Нет выбора провайдера в бинарнике~~ | `bin/transono.rs` | **Исправлено:** добавлен `--provider openai\|gemini\|palabra\|xai\|azure\|soniox\|elevenlabs\|speechmatics\|assemblyai\|gladia`; языки по-прежнему фиксированы (`en` ↔ `ru`). |
+| ~~Нет выбора провайдера в бинарнике~~ | `bin/transono.rs` | **Исправлено:** добавлен `--provider openai\|gemini\|palabra\|xai\|azure\|soniox\|elevenlabs\|speechmatics\|assemblyai\|gladia\|inworld`; языки по-прежнему фиксированы (`en` ↔ `ru`). |
 
 ---
 
