@@ -1,8 +1,9 @@
 //! Concrete AI provider implementations.
 //!
 //! Application code should depend on [`crate::core::provider::Provider`]
-//! and pick a backend from this module (OpenAI, Gemini Live, Palabra, xAI, Azure, Soniox, ElevenLabs, Speechmatics).
+//! and pick a backend from this module (OpenAI, Gemini Live, Palabra, xAI, Azure, Soniox, ElevenLabs, Speechmatics, AssemblyAI).
 
+pub mod assemblyai;
 pub mod azure;
 pub mod elevenlabs;
 pub mod google;

@@ -18,6 +18,7 @@ use transono::console::ConsoleApp;
 use transono::core::provider::Provider;
 use transono::ctl::create_backend;
 use transono::line::TranslationLine;
+use transono::providers::assemblyai::{AssemblyAiConfig, AssemblyAiProvider};
 use transono::providers::azure::{AzureConfig, AzureProvider};
 use transono::providers::elevenlabs::{ElevenLabsConfig, ElevenLabsProvider};
 use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
@@ -34,7 +35,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs or speechmatics
+    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics or assemblyai
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -81,6 +82,14 @@ async fn main() -> Result<()> {
             let back = XaiProvider::new(config);
             run_app(forward, back, language).await
         }
+        "assemblyai" => {
+            let mut config = AssemblyAiConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = AssemblyAiProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = AssemblyAiProvider::new(config);
+            run_app(forward, back, language).await
+        }
         "speechmatics" => {
             let mut config = SpeechmaticsConfig::from_env()?;
             config.with_target_language(language);
@@ -122,7 +131,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs or speechmatics",
+            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics or assemblyai",
             other
         )),
     }
