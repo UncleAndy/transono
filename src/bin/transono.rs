@@ -21,6 +21,7 @@ use transono::line::TranslationLine;
 use transono::providers::assemblyai::{AssemblyAiConfig, AssemblyAiProvider};
 use transono::providers::azure::{AzureConfig, AzureProvider};
 use transono::providers::elevenlabs::{ElevenLabsConfig, ElevenLabsProvider};
+use transono::providers::gladia::{GladiaConfig, GladiaProvider};
 use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
 use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
@@ -35,7 +36,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics or assemblyai
+    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai or gladia
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -80,6 +81,14 @@ async fn main() -> Result<()> {
             let forward = XaiProvider::new(config.clone());
             config.with_target_language(language_self);
             let back = XaiProvider::new(config);
+            run_app(forward, back, language).await
+        }
+        "gladia" => {
+            let mut config = GladiaConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = GladiaProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = GladiaProvider::new(config);
             run_app(forward, back, language).await
         }
         "assemblyai" => {
@@ -131,7 +140,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics or assemblyai",
+            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai or gladia",
             other
         )),
     }
