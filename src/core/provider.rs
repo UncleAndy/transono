@@ -13,6 +13,36 @@ use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
+/// Encoded audio formats expected by a provider session.
+///
+/// Capture audio is converted to [`input`](Self::input) before encoding toward
+/// the provider; decoded provider audio arrives in [`output`](Self::output)
+/// and is converted to the playback device format by the line. Most providers
+/// use the same format in both directions, but some (for example Gemini Live)
+/// require different sample rates on the input and output paths.
+#[derive(Debug, Clone)]
+pub struct AudioFormats {
+    /// Format accepted by the provider on the capture path.
+    pub input: EncodedAudioFormat,
+    /// Format produced by the provider on the playback path.
+    pub output: EncodedAudioFormat,
+}
+
+impl AudioFormats {
+    /// Build a pair with explicit input and output formats.
+    pub fn new(input: EncodedAudioFormat, output: EncodedAudioFormat) -> Self {
+        Self { input, output }
+    }
+
+    /// Build a pair using the same format in both directions.
+    pub fn symmetric(format: EncodedAudioFormat) -> Self {
+        Self {
+            input: format.clone(),
+            output: format,
+        }
+    }
+}
+
 /// Running provider session that consumes capture and drives playback.
 ///
 /// Implementations typically own a WebSocket (or similar) connection and
@@ -37,7 +67,7 @@ pub trait ProviderSession {
     ) -> JoinHandle<Result<Pipelines>>;
 }
 
-/// Factory for provider sessions and the audio format they expect.
+/// Factory for provider sessions and the audio formats they expect.
 ///
 /// Application code depends on this trait rather than a specific AI vendor.
 /// Concrete backends live under [`crate::providers`].
@@ -68,6 +98,32 @@ pub trait Provider {
     /// Returns transport/protocol errors if the connection or handshake fails.
     async fn create_session(&self) -> Result<Self::Session>;
 
-    /// Encoded audio format required by the remote session.
-    fn audio_format(&self) -> EncodedAudioFormat;
+    /// Encoded audio formats required by the remote session.
+    ///
+    /// Input and output may differ in sample rate, codec, or binary encoding.
+    fn audio_formats(&self) -> AudioFormats;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::audio::{AudioCodec, AudioContainer, BinaryEncoding, Endianness, PcmFormat};
+    use symphonia::core::audio::{AudioSpec, Channels, Position};
+
+    fn pcm16(rate: u32) -> EncodedAudioFormat {
+        EncodedAudioFormat::new(
+            AudioContainer::Raw,
+            AudioCodec::Pcm(PcmFormat::I16(Endianness::Little)),
+            BinaryEncoding::Base64,
+            AudioSpec::new(rate, Channels::Positioned(Position::FRONT_CENTER)),
+        )
+    }
+
+    #[test]
+    fn audio_formats_preserve_distinct_input_and_output_rates() {
+        let formats = AudioFormats::new(pcm16(16_000), pcm16(24_000));
+
+        assert_eq!(formats.input.spec().rate(), 16_000);
+        assert_eq!(formats.output.spec().rate(), 24_000);
+    }
 }

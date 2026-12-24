@@ -39,14 +39,17 @@ async fn main() -> Result<()> {
         .with_voice("marin")
         .clone();
 
-    let remote = config.audio_format();
+    let remote_formats = config.audio_formats();
 
-    let remote_spec = remote.spec().clone();
+    let remote_input_spec = remote_formats.input.spec();
+    let remote_output_spec = remote_formats.output.spec();
 
     println!(
-        "OpenAI format: {} Hz, {} channel(s)",
-        remote.spec().rate(),
-        remote.spec().channels().count(),
+        "OpenAI input: {} Hz, {} channel(s), output: {} Hz, {} channel(s)",
+        remote_input_spec.rate(),
+        remote_input_spec.channels().count(),
+        remote_output_spec.rate(),
+        remote_output_spec.channels().count(),
     );
 
     println!();
@@ -58,7 +61,8 @@ async fn main() -> Result<()> {
     let output_sample_rate = playback.default_output_config()?.sample_rate();
 
     println!("Capture: {} Hz", input_sample_rate);
-    println!("Remote : {} Hz", remote_spec.rate());
+    println!("Remote input : {} Hz", remote_input_spec.rate());
+    println!("Remote output: {} Hz", remote_output_spec.rate());
     println!("Playback: {} Hz", output_sample_rate);
 
     let stats = Arc::new(LatencyStats::default());

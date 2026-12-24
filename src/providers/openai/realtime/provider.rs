@@ -1,7 +1,9 @@
 //! [`OpenAIRealtimeProvider`] factory for OpenAI Realtime sessions.
 
-use crate::audio::EncodedAudioFormat;
-use crate::core::{error::Result, provider::Provider};
+use crate::core::{
+    error::Result,
+    provider::{AudioFormats, Provider},
+};
 use crate::providers::openai::realtime::{config::OpenAIRealtimeConfig, session::RealtimeSession};
 
 /// [`Provider`] factory for OpenAI Realtime sessions.
@@ -41,7 +43,7 @@ impl Provider for OpenAIRealtimeProvider {
         RealtimeSession::connect(&self.config).await
     }
 
-    fn audio_format(&self) -> EncodedAudioFormat {
-        self.config.audio_format()
+    fn audio_formats(&self) -> AudioFormats {
+        self.config.audio_formats()
     }
 }

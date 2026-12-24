@@ -4,6 +4,7 @@ use crate::audio::{
     AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat,
 };
 use crate::core::error::{CoreError, ProtocolError, Result};
+use crate::core::provider::AudioFormats;
 use http::header::AUTHORIZATION;
 use http::{HeaderName, HeaderValue};
 use serde::{Deserialize, Serialize};
@@ -95,30 +96,28 @@ impl OpenAITranslationConfig {
             headers.insert(
                 AUTHORIZATION,
                 HeaderValue::from_str(&format!("Bearer {}", self.api_key))
-                    .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    .map_err(ProtocolError::InvalidHeaderValue)?,
             );
 
             if let Some(org) = &self.organization {
                 headers.insert(
                     "OpenAI-Organization",
-                    HeaderValue::from_str(org).map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(org).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
 
             if let Some(project) = &self.project {
                 headers.insert(
                     "OpenAI-Project",
-                    HeaderValue::from_str(project)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(project).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
 
             for (name, value) in &self.headers {
                 headers.insert(
                     HeaderName::from_bytes(name.as_bytes())
-                        .map_err(|e| ProtocolError::InvalidHeaderName(e))?,
-                    HeaderValue::from_str(value)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                        .map_err(ProtocolError::InvalidHeaderName)?,
+                    HeaderValue::from_str(value).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
         }
@@ -126,13 +125,14 @@ impl OpenAITranslationConfig {
         Ok(request)
     }
 
-    /// Encoded PCM format expected by this Translation session (24 kHz mono, base64).
-    pub fn audio_format(&self) -> EncodedAudioFormat {
-        EncodedAudioFormat::new(
+    /// Encoded PCM formats expected by this Translation session (24 kHz mono,
+    /// base64) on the input and output paths.
+    pub fn audio_formats(&self) -> AudioFormats {
+        AudioFormats::symmetric(EncodedAudioFormat::new(
             AudioContainer::Raw,
             AudioCodec::Pcm(PcmFormat::I16(Endianness::Little)),
             BinaryEncoding::Base64,
             AudioSpec::new(24_000, Channels::Positioned(Position::FRONT_CENTER)),
-        )
+        ))
     }
 }

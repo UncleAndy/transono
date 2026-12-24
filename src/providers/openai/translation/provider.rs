@@ -1,7 +1,9 @@
 //! [`OpenAITranslationProvider`] factory for OpenAI speech-translation sessions.
 
-use crate::audio::EncodedAudioFormat;
-use crate::core::{error::Result, provider::Provider};
+use crate::core::{
+    error::Result,
+    provider::{AudioFormats, Provider},
+};
 use crate::providers::openai::translation::{OpenAITranslationConfig, TranslationSession};
 
 /// [`Provider`] factory for OpenAI speech-translation sessions.
@@ -45,7 +47,7 @@ impl Provider for OpenAITranslationProvider {
         TranslationSession::connect(&self.config).await
     }
 
-    fn audio_format(&self) -> EncodedAudioFormat {
-        self.config.audio_format()
+    fn audio_formats(&self) -> AudioFormats {
+        self.config.audio_formats()
     }
 }

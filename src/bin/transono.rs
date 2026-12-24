@@ -93,12 +93,16 @@ async fn main() -> Result<()> {
         .with_lang(language)
         .clone();
 
-    let remote_spec = config.audio_format().spec().clone();
+    let remote_formats = config.audio_formats();
+    let remote_input_spec = remote_formats.input.spec();
+    let remote_output_spec = remote_formats.output.spec();
 
     println!(
-        "OpenAI format: {} Hz, {} channel(s)",
-        remote_spec.rate(),
-        remote_spec.channels().count(),
+        "OpenAI input: {} Hz, {} channel(s), output: {} Hz, {} channel(s)",
+        remote_input_spec.rate(),
+        remote_input_spec.channels().count(),
+        remote_output_spec.rate(),
+        remote_output_spec.channels().count(),
     );
 
     println!();
@@ -110,7 +114,8 @@ async fn main() -> Result<()> {
     let input_sample_rate = capture.default_input_config()?.sample_rate();
 
     println!("Capture: {} Hz", input_sample_rate);
-    println!("Remote : {} Hz", remote_spec.rate());
+    println!("Remote input : {} Hz", remote_input_spec.rate());
+    println!("Remote output: {} Hz", remote_output_spec.rate());
     println!("Playback: {} Hz", output_sample_rate);
 
     let stats_direct = Arc::new(transono::audio::LatencyStats::default());
@@ -169,11 +174,13 @@ async fn main() -> Result<()> {
     // Запускаем фоновую рассылку аудио по выходам сплиттера
     splitter.start_rtrb();
 
-    let remote_format = AudioFormat::from(line.provider().audio_format());
+    let remote_input_format = AudioFormat::from(line.provider().audio_formats().input);
 
     // Input DSP
     {
-        line.add_input_processor(Processor::Denoiser(Denoiser::new(remote_format.spec())))?;
+        line.add_input_processor(Processor::Denoiser(Denoiser::new(
+            remote_input_format.spec(),
+        )))?;
 
         line.add_input_processor(Processor::Compressor(Compressor::new(
             NATURAL_VOICE.clone(),

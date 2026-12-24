@@ -333,26 +333,26 @@ impl Session for RealtimeSession {
 }
 
 impl RealtimeSession {
-    /// Open a Realtime WebSocket and prepare PCM encode/decode for the config format.
+    /// Open a Realtime WebSocket and prepare PCM encode/decode for the config formats.
     ///
     /// # Errors
     ///
     /// Returns protocol errors if the handshake request cannot be built, transport
     /// errors if the WebSocket connect fails, or codec errors if encoder/decoder
-    /// construction fails for [`OpenAIRealtimeConfig::audio_format`].
+    /// construction fails for [`OpenAIRealtimeConfig::audio_formats`].
     pub async fn connect(config: &OpenAIRealtimeConfig) -> Result<Self> {
         let request = config.request()?;
 
         let transport = WebSocketTransport::connect(request).await?;
 
-        let format = config.audio_format();
+        let formats = config.audio_formats();
 
         Ok(Self {
             closed: false,
             transport,
             protocol: RealtimeProtocol::new(),
-            encoder: Some(AudioCodecs::encoder(&format)?),
-            decoder: AudioCodecs::decoder(&format)?,
+            encoder: Some(AudioCodecs::encoder(&formats.input)?),
+            decoder: AudioCodecs::decoder(&formats.output)?,
             config: config.clone(),
         })
     }

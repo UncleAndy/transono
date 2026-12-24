@@ -273,20 +273,22 @@ impl<P: Provider> TranslationLine<P> {
             .as_ref()
             .map(|o| o.format())
             .ok_or_else(|| CoreError::Internal("audio output missing".to_string()))?;
-        let provider_format = AudioFormat::from(self.provider.audio_format());
+        let provider_formats = self.provider.audio_formats();
+        let provider_input_format = AudioFormat::from(provider_formats.input);
+        let provider_output_format = AudioFormat::from(provider_formats.output);
 
-        // Configure Input Pipeline: HW -> Provider
+        // Configure Input Pipeline: HW -> Provider input format
         let input_pipeline = AudioPipeline::new_input_pipeline(
             self.latency_stats.clone(),
             input_format,
-            provider_format,
+            provider_input_format,
         )?;
         self.with_input_pipeline(input_pipeline);
 
-        // Configure Output Pipeline: Provider -> HW
+        // Configure Output Pipeline: Provider output format -> HW
         let output_pipeline = AudioPipeline::new_output_pipeline(
             self.latency_stats.clone(),
-            provider_format,
+            provider_output_format,
             output_format,
         )?;
         self.with_output_pipeline(output_pipeline);

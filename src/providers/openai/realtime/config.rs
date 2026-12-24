@@ -13,6 +13,7 @@ use crate::audio::{
     AudioCodec, AudioContainer, BinaryEncoding, EncodedAudioFormat, Endianness, PcmFormat,
 };
 use crate::core::error::{CoreError, ProtocolError, Result};
+use crate::core::provider::AudioFormats;
 use crate::providers::openai::realtime::protocol::{OutputModality, TurnDetection};
 
 /// Connection and session defaults for the OpenAI Realtime WebSocket API.
@@ -174,30 +175,28 @@ impl OpenAIRealtimeConfig {
             headers.insert(
                 AUTHORIZATION,
                 HeaderValue::from_str(&format!("Bearer {}", self.api_key))
-                    .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    .map_err(ProtocolError::InvalidHeaderValue)?,
             );
 
             if let Some(org) = &self.organization {
                 headers.insert(
                     "OpenAI-Organization",
-                    HeaderValue::from_str(org).map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(org).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
 
             if let Some(project) = &self.project {
                 headers.insert(
                     "OpenAI-Project",
-                    HeaderValue::from_str(project)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                    HeaderValue::from_str(project).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
 
             for (name, value) in &self.headers {
                 headers.insert(
                     HeaderName::from_bytes(name.as_bytes())
-                        .map_err(|e| ProtocolError::InvalidHeaderName(e))?,
-                    HeaderValue::from_str(value)
-                        .map_err(|e| ProtocolError::InvalidHeaderValue(e))?,
+                        .map_err(ProtocolError::InvalidHeaderName)?,
+                    HeaderValue::from_str(value).map_err(ProtocolError::InvalidHeaderValue)?,
                 );
             }
         }
@@ -205,14 +204,15 @@ impl OpenAIRealtimeConfig {
         Ok(request)
     }
 
-    /// Encoded PCM format expected by this Realtime session (24 kHz mono, base64).
-    pub fn audio_format(&self) -> EncodedAudioFormat {
-        EncodedAudioFormat::new(
+    /// Encoded PCM formats expected by this Realtime session (24 kHz mono,
+    /// base64) on the input and output paths.
+    pub fn audio_formats(&self) -> AudioFormats {
+        AudioFormats::symmetric(EncodedAudioFormat::new(
             AudioContainer::Raw,
             AudioCodec::Pcm(PcmFormat::I16(Endianness::Little)),
             BinaryEncoding::Base64,
             AudioSpec::new(24_000, Channels::Positioned(Position::FRONT_CENTER)),
-        )
+        ))
     }
 }
 
@@ -310,13 +310,15 @@ mod tests {
     }
 
     #[test]
-    fn test_audio_format_is_24khz_mono_i16() {
+    fn test_audio_formats_are_24khz_mono_i16() {
         let cfg = OpenAIRealtimeConfig::default();
-        let fmt = cfg.audio_format();
+        let formats = cfg.audio_formats();
 
         // The realtime API uses 24 kHz, mono, 16-bit little-endian PCM.
-        let spec = fmt.spec();
-        assert_eq!(spec.rate(), 24_000);
-        assert_eq!(spec.channels().count(), 1);
+        for fmt in [&formats.input, &formats.output] {
+            let spec = fmt.spec();
+            assert_eq!(spec.rate(), 24_000);
+            assert_eq!(spec.channels().count(), 1);
+        }
     }
 }

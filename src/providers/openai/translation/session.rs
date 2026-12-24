@@ -279,26 +279,26 @@ impl ProviderSession for TranslationSession {
 }
 
 impl TranslationSession {
-    /// Open a Translation WebSocket and prepare PCM encode/decode for the config format.
+    /// Open a Translation WebSocket and prepare PCM encode/decode for the config formats.
     ///
     /// # Errors
     ///
     /// Returns protocol errors if the handshake request cannot be built, transport
     /// errors if the WebSocket connect fails, or codec errors if encoder/decoder
-    /// construction fails for [`OpenAITranslationConfig::audio_format`].
+    /// construction fails for [`OpenAITranslationConfig::audio_formats`].
     pub async fn connect(config: &OpenAITranslationConfig) -> Result<Self> {
         let request = config.request()?;
 
         let transport = WebSocketTransport::connect(request).await?;
 
-        let format = config.audio_format();
+        let formats = config.audio_formats();
 
         Ok(Self {
             closed: false,
             transport,
             protocol: TranslationProtocol::new(),
-            encoder: Some(AudioCodecs::encoder(&format)?),
-            decoder: AudioCodecs::decoder(&format)?,
+            encoder: Some(AudioCodecs::encoder(&formats.input)?),
+            decoder: AudioCodecs::decoder(&formats.output)?,
             config: config.clone(),
         })
     }
