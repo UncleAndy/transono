@@ -1,4 +1,5 @@
 use anyhow::{Context, Result, anyhow};
+use clap::Parser;
 use cpal::{
     Device, DeviceId, Host,
     traits::{DeviceTrait, HostTrait},
@@ -17,10 +18,21 @@ use transono::console::ConsoleApp;
 use transono::core::provider::Provider;
 use transono::ctl::create_backend;
 use transono::line::TranslationLine;
+use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
 use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
 };
+use transono::providers::palabra::{PalabraConfig, PalabraProvider};
 use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
+
+/// Command-line options for the two-way translation application.
+#[derive(Parser, Debug)]
+#[command(name = "transono")]
+struct Cli {
+    /// Translation backend: openai, gemini or palabra
+    #[arg(long, default_value = "openai")]
+    provider: String,
+}
 
 #[tokio::main]
 async fn main() -> Result<()> {
@@ -30,9 +42,48 @@ async fn main() -> Result<()> {
         .install_default()
         .expect("failed to install rustls provider");
 
+    let cli = Cli::parse();
     let language = "en";
     let language_self = "ru";
 
+    match cli.provider.as_str() {
+        "openai" => {
+            let forward = OpenAITranslationProvider::new(
+                OpenAITranslationConfig::from_env()?
+                    .with_lang(language)
+                    .clone(),
+            );
+            let back = OpenAITranslationProvider::new(
+                OpenAITranslationConfig::from_env()?
+                    .with_lang(language_self)
+                    .clone(),
+            );
+            run_app(forward, back, language).await
+        }
+        "gemini" => {
+            let mut config = GeminiLiveConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = GeminiLiveProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = GeminiLiveProvider::new(config);
+            run_app(forward, back, language).await
+        }
+        "palabra" => {
+            let mut config = PalabraConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = PalabraProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = PalabraProvider::new(config);
+            run_app(forward, back, language).await
+        }
+        other => Err(anyhow!(
+            "unknown provider '{}': expected openai, gemini or palabra",
+            other
+        )),
+    }
+}
+
+async fn run_app<P: Provider>(provider: P, provider_back: P, language: &str) -> Result<()> {
     let backend = create_backend().context("failed to create audio control backend")?;
     let virtual_devices = backend
         .devices(language)
@@ -89,16 +140,13 @@ async fn main() -> Result<()> {
     println!("===========================");
     println!();
 
-    let config = OpenAITranslationConfig::from_env()?
-        .with_lang(language)
-        .clone();
-
-    let remote_formats = config.audio_formats();
+    let remote_formats = provider.audio_formats();
     let remote_input_spec = remote_formats.input.spec();
     let remote_output_spec = remote_formats.output.spec();
 
     println!(
-        "OpenAI input: {} Hz, {} channel(s), output: {} Hz, {} channel(s)",
+        "Provider {} input: {} Hz, {} channel(s), output: {} Hz, {} channel(s)",
+        std::any::type_name::<P>(),
         remote_input_spec.rate(),
         remote_input_spec.channels().count(),
         remote_output_spec.rate(),
@@ -107,8 +155,6 @@ async fn main() -> Result<()> {
 
     println!();
     println!("Connecting...");
-
-    let provider = OpenAITranslationProvider::new(config);
 
     let output_sample_rate = to_microphone.default_output_config()?.sample_rate();
     let input_sample_rate = capture.default_input_config()?.sample_rate();
@@ -203,11 +249,6 @@ async fn main() -> Result<()> {
         Линия для перевода с виртуального динамика на реальный (EN -> RU)
         -----------------------------------------------------------------
     */
-
-    let config_back = OpenAITranslationConfig::from_env()?
-        .with_lang(language_self)
-        .clone();
-    let provider_back = OpenAITranslationProvider::new(config_back);
 
     let stats_back = Arc::new(transono::audio::LatencyStats::default());
 
