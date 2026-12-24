@@ -291,10 +291,10 @@ impl XaiSession {
                 ));
             }
             "response.output_audio.delta" => {
-                if let Some(data) = event.delta.or(event.audio) {
-                    if !data.is_empty() {
-                        events.push(self.map_audio(&data)?);
-                    }
+                if let Some(data) = event.delta.or(event.audio)
+                    && !data.is_empty()
+                {
+                    events.push(self.map_audio(&data)?);
                 }
             }
             "response.output_audio_transcript.delta" | "response.output_text.delta" => {
