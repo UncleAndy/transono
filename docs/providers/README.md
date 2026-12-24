@@ -2,7 +2,7 @@
 
 **Дата снятия документации:** 2026-12-24
 **Область:** `transono` (Rust, realtime speech translation)
-**Статус:** реализованы Gemini Live, Palabra и xAI Grok Voice; выбор провайдера доступен в `transono --provider`; план по остальным провайдерам ниже.
+**Статус:** реализованы Gemini Live, Palabra, xAI Grok Voice и Azure Voice Live; выбор провайдера доступен в `transono --provider`; план по остальным провайдерам ниже.
 
 Официальные документация и спецификации провайдеров сохранены рядом, в
 подкаталогах `docs/providers/<provider>/`. Перечень источников и соответствие
@@ -28,7 +28,8 @@ Runtime        runtime (AudioLink / AudioSplitter / AudioMixer)
 Конкретные провайдеры: `providers::openai::realtime`,
 `providers::openai::translation`, `providers::google::live` (Gemini Live
 Translate, 16 кГц вход / 24 кГц выход), `providers::palabra` (Palabra S2S,
-настраиваемый вход / 24 кГц выход) и `providers::xai` (Grok Voice,
+настраиваемый вход / 24 кГц выход), `providers::xai` (Grok Voice,
+prompt-driven интерпретатор, 24 кГц) и `providers::azure` (Voice Live,
 prompt-driven интерпретатор, 24 кГц). Все используют WebSocket и
 JSON-текстовые кадры с base64 PCM16.
 
@@ -53,7 +54,7 @@ JSON-текстовые кадры с base64 PCM16.
 | Ошибки уходят в `eprintln!` / `expect` | `session.rs` | Ошибка провайдера не доходит до приложения как событие; `expect("encoder missing")` — паника в рантайме. |
 | Нет переподключения/keepalive | сессии | У Gemini, Soniox, Azure, AWS есть inactivity timeout/ограничение сессии; без keepalive/переподключения сессия умирает молча. |
 | Аутентификация только «Bearer/заголовки» | конфиги | Нужны query-token, `xi-api-key`, Azure Entra token, ephemeral tokens, AWS SigV4. |
-| ~~Нет выбора провайдера в бинарнике~~ | `bin/transono.rs` | **Исправлено:** добавлен `--provider openai\|gemini\|palabra\|xai`; языки по-прежнему фиксированы (`en` ↔ `ru`). |
+| ~~Нет выбора провайдера в бинарнике~~ | `bin/transono.rs` | **Исправлено:** добавлен `--provider openai\|gemini\|palabra\|xai\|azure`; языки по-прежнему фиксированы (`en` ↔ `ru`). |
 
 ---
 
