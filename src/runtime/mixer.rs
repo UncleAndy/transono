@@ -157,7 +157,7 @@ impl AudioMixer {
             .unwrap()
             .take()
             .expect("mixer output already taken; call get_output only once");
-        ReceiverPort::new(self.format.clone(), rx)
+        ReceiverPort::new(self.format, rx)
     }
 
     /// rtrb-backed variant of [`AudioMixer::get_output`].
@@ -171,7 +171,7 @@ impl AudioMixer {
         let chan = RtrbChannel::new(32);
         let (producer, consumer) = chan.split();
         self.output_rtrb.lock().unwrap().replace(producer);
-        RtrbReceiverPort::new(self.format.clone(), consumer)
+        RtrbReceiverPort::new(self.format, consumer)
     }
 
     /// Runs the mixer's processing loop.
@@ -187,7 +187,7 @@ impl AudioMixer {
     /// the standard, correct way to sum multiple audio streams and avoids the
     /// interleaved/planar confusion that previously produced noise.
     pub fn run(self: Arc<Self>) -> JoinHandle<()> {
-        let format = self.format.clone();
+        let format = self.format;
         let channels_lock = self.channels.clone();
         let output_tx = self.output_tx.clone();
 
@@ -315,7 +315,7 @@ impl AudioMixer {
     /// dropped — the same back-pressure contract as the mpsc variant, which
     /// also ignored send errors.
     pub fn run_rtrb(self: Arc<Self>) -> JoinHandle<()> {
-        let format = self.format.clone();
+        let format = self.format;
         let channels_lock = self.channels.clone();
         let mut output_rtrb = self
             .output_rtrb
@@ -487,16 +487,16 @@ mod tests {
             Ok(())
         }
         fn format(&self) -> AudioFormat {
-            self.format.clone()
+            self.format
         }
     }
 
     #[tokio::test]
     async fn test_mixer_format_compatibility() {
         let format = create_test_format();
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
 
-        let correct_format = format.clone();
+        let correct_format = format;
         let (_tx_in, rx_in) = mpsc::channel(10);
         let mut input_ok = MockInput::new(correct_format, rx_in);
 
@@ -504,7 +504,7 @@ mod tests {
 
         let wrong_format = AudioFormat {
             sample_rate: 44100,
-            ..format.clone()
+            ..format
         };
         let (_tx_wrong, rx_wrong) = mpsc::channel(10);
         let mut input_bad = MockInput::new(wrong_format, rx_wrong);
@@ -515,19 +515,19 @@ mod tests {
     #[tokio::test]
     async fn test_mixing_logic() {
         let format = create_test_format();
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
 
         // Input 1: all 0.5
         let (tx1, rx1) = mpsc::channel(10);
-        let mut input1 = MockInput::new(format.clone(), rx1);
+        let mut input1 = MockInput::new(format, rx1);
         mixer.add_input(&mut input1, 1.0).unwrap();
 
         // Input 2: all 0.2
         let (tx2, rx2) = mpsc::channel(10);
-        let mut input2 = MockInput::new(format.clone(), rx2);
+        let mut input2 = MockInput::new(format, rx2);
         mixer.add_input(&mut input2, 0.5).unwrap();
 
         // Total should be 0.5 * 1.0 + 0.2 * 0.5 = 0.5 + 0.1 = 0.6
@@ -576,21 +576,21 @@ mod tests {
             sample_format: PcmFormat::F32(Endianness::Little),
         };
         // The mixer emits 5 ms frames (see run()): frame_size = rate * 5 / 1000.
-        let frame_size = (sample_rate as usize * 5 / 1000) as usize;
+        let frame_size = sample_rate as usize * 5 / 1000;
 
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
 
         // Input A: channel0 = 1.0, channel1 = 0.0 (planar order: [1.0 xN, 0.0 xN])
         let (tx_a, rx_a) = mpsc::channel(10);
-        let mut input_a = MockInput::new(format.clone(), rx_a);
+        let mut input_a = MockInput::new(format, rx_a);
         mixer.add_input(&mut input_a, 1.0).unwrap();
 
         // Input B: channel0 = 0.0, channel1 = 0.5 (planar)
         let (tx_b, rx_b) = mpsc::channel(10);
-        let mut input_b = MockInput::new(format.clone(), rx_b);
+        let mut input_b = MockInput::new(format, rx_b);
         mixer.add_input(&mut input_b, 1.0).unwrap();
 
         // Feed several chunks of MISALIGNED sizes (512, 256) so chunk boundaries
@@ -604,9 +604,7 @@ mod tests {
             if remaining_a > 0 {
                 let n = sz.min(remaining_a);
                 let mut s = vec![0.0f32; n * channels as usize];
-                for i in 0..n {
-                    s[i] = 1.0; // channel 0
-                }
+                s[..n].fill(1.0); // channel 0
                 tx_a.send(create_audio_with_samples(&format, s))
                     .await
                     .unwrap();
@@ -615,9 +613,7 @@ mod tests {
             if remaining_b > 0 {
                 let n = sz.min(remaining_b);
                 let mut s = vec![0.0f32; n * channels as usize];
-                for i in n..(2 * n) {
-                    s[i] = 0.5; // channel 1
-                }
+                s[n..2 * n].fill(0.5); // channel 1
                 tx_b.send(create_audio_with_samples(&format, s))
                     .await
                     .unwrap();
@@ -658,17 +654,17 @@ mod tests {
     #[tokio::test]
     async fn test_clamping() {
         let format = create_test_format();
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
 
         let (tx1, rx1) = mpsc::channel(10);
-        let mut input1 = MockInput::new(format.clone(), rx1);
+        let mut input1 = MockInput::new(format, rx1);
         mixer.add_input(&mut input1, 1.0).unwrap();
 
         let (tx2, rx2) = mpsc::channel(10);
-        let mut input2 = MockInput::new(format.clone(), rx2);
+        let mut input2 = MockInput::new(format, rx2);
         mixer.add_input(&mut input2, 1.0).unwrap();
 
         // 0.8 + 0.8 = 1.6 -> should clamp to 1.0
@@ -721,16 +717,16 @@ mod tests {
             channels,
             sample_format: PcmFormat::F32(Endianness::Little),
         };
-        let frame_size = (sample_rate as usize * 5 / 1000) as usize;
+        let frame_size = sample_rate as usize * 5 / 1000;
 
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
 
         // Original channel only (no translation sender created at all).
         let (tx_orig, rx_orig) = mpsc::channel(10);
-        let mut original = MockInput::new(format.clone(), rx_orig);
+        let mut original = MockInput::new(format, rx_orig);
         mixer.add_input_leader(&mut original, 0.5).unwrap();
 
         // Feed a few original frames.
@@ -807,21 +803,21 @@ mod tests {
             channels,
             sample_format: PcmFormat::F32(Endianness::Little),
         };
-        let frame_size = (sample_rate as usize * 5 / 1000) as usize; // 240
+        let frame_size = sample_rate as usize * 5 / 1000; // 240
 
         // Source of the ORIGINAL audio.
         let (src_tx, src_rx) = mpsc::channel::<Audio>(64);
-        let mock = MockInput::new(format.clone(), src_rx);
-        let mut splitter = AudioSplitter::new(format.clone(), 32, Box::new(mock));
+        let mock = MockInput::new(format, src_rx);
+        let mut splitter = AudioSplitter::new(format, 32, Box::new(mock));
         let mut stage: Box<dyn AudioInput> = splitter.create_output(); // ReceiverPort
         splitter.start();
 
         // Insert `link_hops` AudioLink hops in series.
         let mut links = Vec::new();
         for _ in 0..link_hops {
-            let (link_tx, link_rx) = AudioLink::new_ports(format.clone(), 32);
+            let (link_tx, link_rx) = AudioLink::new_ports(format, 32);
             let link = AudioLink::new_link(
-                format.clone(),
+                format,
                 32,
                 stage, // current upstream (AudioInput)
                 Box::new(link_tx),
@@ -831,14 +827,14 @@ mod tests {
         }
 
         // Mixer: original is the LEADER (sets output cadence).
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
         mixer.add_input_leader(stage.as_mut(), 0.5).unwrap();
 
         let mixer_clone = mixer.clone();
-        tokio::spawn(async move { mixer_clone.run() });
+        let _mixer_handle = mixer_clone.run();
 
         // Pace the input like a real 48k capture: emit `frame_size` chunks, each
         // followed by a sleep equal to the chunk's playback duration. The FIRST
@@ -976,17 +972,17 @@ mod tests {
 
         // ---- Build the full graph ----
         let (src_tx, src_rx) = mpsc::channel::<Audio>(64);
-        let mock = MockInput::new(format.clone(), src_rx);
-        let mut splitter = AudioSplitter::new(format.clone(), 32, Box::new(mock));
+        let mock = MockInput::new(format, src_rx);
+        let mut splitter = AudioSplitter::new(format, 32, Box::new(mock));
         let original_out = splitter.create_output(); // ReceiverPort (AudioInput)
         splitter.start();
 
         // Link 1: Splitter.out -> mixer input
-        let (link1_tx, mut link1_rx) = AudioLink::new_ports(format.clone(), 32);
-        let _link1 = AudioLink::new_link(format.clone(), 32, original_out, Box::new(link1_tx));
+        let (link1_tx, mut link1_rx) = AudioLink::new_ports(format, 32);
+        let _link1 = AudioLink::new_link(format, 32, original_out, Box::new(link1_tx));
 
         // Mixer with original as the LEADER.
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         let mut mixer_out = mixer.get_output();
         let mut stream_out = mixer_out.stream().unwrap();
         let mixer = Arc::new(mixer);
@@ -995,18 +991,17 @@ mod tests {
         // Second input (translation) — silent and fed LATE, to prove the
         // original's latency does not depend on it.
         let (trans_tx, trans_rx) = mpsc::channel::<Audio>(16);
-        let mut trans_mock = MockInput::new(format.clone(), trans_rx);
+        let mut trans_mock = MockInput::new(format, trans_rx);
         mixer.add_input(&mut trans_mock, 1.0).unwrap();
 
         let mixer_clone = mixer.clone();
-        tokio::spawn(async move { mixer_clone.run() });
+        let _mixer_handle = mixer_clone.run();
 
         // Link 2: mixer -> output sink (modelled like the real graph).
         // We measure at the mixer output stream; the 2nd Link is a ~0 ms forward
         // hop (verified by `test_chain_latency_splitter_link_mixer`).
-        let (link2_tx, link2_rx) = AudioLink::new_ports(format.clone(), 32);
-        let _link2 =
-            AudioLink::new_link(format.clone(), 32, Box::new(link2_rx), Box::new(link2_tx));
+        let (link2_tx, link2_rx) = AudioLink::new_ports(format, 32);
+        let _link2 = AudioLink::new_link(format, 32, Box::new(link2_rx), Box::new(link2_tx));
 
         // Chunks.
         let silent = create_audio_with_samples(&format, vec![0.0f32; chunk_samples]);
@@ -1106,7 +1101,7 @@ mod tests {
     #[tokio::test]
     async fn test_mixer_rtrb_output_path_forwards_audio() {
         let format = create_test_format();
-        let mixer = AudioMixer::new(format.clone());
+        let mixer = AudioMixer::new(format);
         // Take the rtrb output port (binary uses this, not `get_output()`).
         let mut mixer_out = mixer.get_output_rtrb();
         let mut stream_out = mixer_out.stream().unwrap();
@@ -1114,7 +1109,7 @@ mod tests {
 
         // One leader input so the mixer emits promptly.
         let (tx, rx) = mpsc::channel(10);
-        let mut input = MockInput::new(format.clone(), rx);
+        let mut input = MockInput::new(format, rx);
         mixer.add_input_leader(&mut input, 1.0).unwrap();
 
         let (frames, ch) = (480usize, format.channels as usize);

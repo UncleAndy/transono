@@ -5,6 +5,7 @@
 //! layer (TranslationBridge — see architecture docs).
 
 /// Core translation line implementation.
+#[allow(clippy::module_inception)]
 pub mod line;
 /// Translation line state definitions.
 pub mod state;

@@ -41,7 +41,7 @@ impl AudioInput for ReceiverPort {
     }
 
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 }
 
@@ -75,7 +75,7 @@ mod tests {
     async fn stream_yields_sent_audio() -> Result<()> {
         let format = test_format();
         let (tx, rx) = tokio::sync::mpsc::channel(4);
-        let mut port = ReceiverPort::new(format.clone(), rx);
+        let mut port = ReceiverPort::new(format, rx);
 
         let audio = Audio::from_pcm(&crate::audio::PcmAudio::new(
             symphonia::core::audio::AudioSpec::new(

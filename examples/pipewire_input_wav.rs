@@ -79,10 +79,10 @@ fn find_node_by_name(name: &str) -> Result<Option<u32>> {
     let devices = factory.enumerate_devices()?;
 
     for device in devices {
-        if device.name == name {
-            if let AudioDeviceId::Numeric(id) = device.id {
-                return Ok(Some(id as u32));
-            }
+        if device.name == name
+            && let AudioDeviceId::Numeric(id) = device.id
+        {
+            return Ok(Some(id as u32));
         }
     }
 

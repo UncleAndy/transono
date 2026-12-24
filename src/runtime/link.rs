@@ -177,7 +177,7 @@ mod tests {
     #[tokio::test]
     async fn test_audio_link_ports_and_link() {
         let format = AudioFormat::from(EncodedAudioFormat::internal_format());
-        let (tx_port, rx_port) = AudioLink::new_ports(format.clone(), 10);
+        let (tx_port, rx_port) = AudioLink::new_ports(format, 10);
         let link = AudioLink::new_link(format, 10, Box::new(rx_port), Box::new(tx_port));
         link.stop();
     }
@@ -198,11 +198,10 @@ mod tests {
     #[tokio::test]
     async fn test_audio_link_rtrb_ports_and_link() {
         let format = AudioFormat::from(EncodedAudioFormat::internal_format());
-        let (tx_port, rx_port) = AudioLink::new_ports_rtrb(format.clone(), 10);
+        let (tx_port, rx_port) = AudioLink::new_ports_rtrb(format, 10);
 
-        let (feed_tx, feed_rx) = AudioLink::new_ports(format.clone(), 4);
-        let _feed_link =
-            AudioLink::new_link(format.clone(), 4, Box::new(rx_port), Box::new(feed_tx));
+        let (feed_tx, feed_rx) = AudioLink::new_ports(format, 4);
+        let _feed_link = AudioLink::new_link(format, 4, Box::new(rx_port), Box::new(feed_tx));
 
         let link = AudioLink::new_link_rtrb(format, 10, Box::new(feed_rx), Box::new(tx_port));
         link.stop();

@@ -54,7 +54,7 @@ impl AudioInput for RtrbReceiverPort {
     }
 
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 }
 
@@ -120,7 +120,7 @@ impl AudioOutput for RtrbSenderPort {
     }
 
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 }
 
@@ -165,7 +165,7 @@ pub fn new_rtrb_ports(format: AudioFormat, capacity: usize) -> (RtrbSenderPort, 
     let chan = RtrbChannel::new(capacity);
     let (tx, rx) = chan.split();
     (
-        RtrbSenderPort::new(format.clone(), tx),
+        RtrbSenderPort::new(format, tx),
         RtrbReceiverPort::new(format, rx),
     )
 }
@@ -196,7 +196,7 @@ mod tests {
     #[tokio::test]
     async fn stream_yields_sent_audio() -> Result<()> {
         let format = test_format();
-        let (mut tx, mut rx) = new_rtrb_ports(format.clone(), 4);
+        let (mut tx, mut rx) = new_rtrb_ports(format, 4);
 
         let audio = test_audio();
         {
@@ -227,7 +227,7 @@ mod tests {
     #[tokio::test]
     async fn sink_accepts_multiple_frames() {
         let format = test_format();
-        let (mut tx, mut rx) = new_rtrb_ports(format.clone(), 8);
+        let (mut tx, mut rx) = new_rtrb_ports(format, 8);
         let audio = test_audio();
 
         {
@@ -264,7 +264,7 @@ mod tests {
     #[tokio::test]
     async fn closed_stream_ends() {
         let format = test_format();
-        let (mut tx, mut rx) = new_rtrb_ports(format.clone(), 4);
+        let (mut tx, mut rx) = new_rtrb_ports(format, 4);
         {
             let mut sink = tx.sink().unwrap();
             use futures_util::SinkExt;

@@ -67,6 +67,10 @@ impl FramePool {
     }
 
     /// Mutable access to a frame by ID.
+    ///
+    /// Callers must guarantee unique ownership of `id` through the frame
+    /// queue protocol described on [`FramePool`].
+    #[allow(clippy::mut_from_ref)]
     #[inline(always)]
     pub fn get_mut(&self, id: FrameId) -> &mut AudioFrame {
         debug_assert!((id as usize) < self.frames.len());

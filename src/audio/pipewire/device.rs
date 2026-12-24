@@ -237,10 +237,10 @@ fn enumerate_nodes() -> Result<Vec<PipeWireNodeInfo>> {
                                 }
                             }
 
-                            if let Some(format) = builder.build() {
-                                if let Some(node) = nodes_ref.borrow_mut().get_mut(&node_id) {
-                                    node.default_format = Some(format);
-                                }
+                            if let Some(format) = builder.build()
+                                && let Some(node) = nodes_ref.borrow_mut().get_mut(&node_id)
+                            {
+                                node.default_format = Some(format);
                             }
                         }
                     })

@@ -35,6 +35,7 @@ pub struct InputAudioTranscription {
     pub model: String,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl TranslationSessionUpdateEvent {
     /// Build a [`ProtocolCommand::SessionUpdate`] with the given session config.
     pub fn new(session: SessionConfig) -> ProtocolCommand {

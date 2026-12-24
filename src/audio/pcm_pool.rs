@@ -7,6 +7,12 @@ pub struct PcmPool {
     buffers: Mutex<Vec<PcmAudio>>,
 }
 
+impl Default for PcmPool {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl PcmPool {
     /// Creates a new empty PCM pool.
     pub fn new() -> Self {

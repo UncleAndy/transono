@@ -83,7 +83,7 @@ impl AudioInput for MockInput {
         Ok(())
     }
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 }
 
@@ -94,11 +94,7 @@ async fn splitter_rtrb_broadcasts_timed() {
     let fmt = test_format();
     let ch = fmt.channels as usize;
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let mut out1 = splitter.create_output_rtrb();
     let mut out2 = splitter.create_output_rtrb();
     splitter.start_rtrb();
@@ -122,7 +118,7 @@ async fn splitter_rtrb_broadcasts_timed() {
 
     let mut s1 = out1.stream().unwrap();
     let mut s2 = out2.stream().unwrap();
-    for i in 0..n {
+    for (i, expected) in sent.iter().enumerate().take(n) {
         let r1 = tokio::time::timeout(Duration::from_secs(1), s1.next())
             .await
             .expect("out1 empty")
@@ -133,7 +129,7 @@ async fn splitter_rtrb_broadcasts_timed() {
             .expect("out2 ended");
         let p1 = r1.to_pcm().unwrap();
         let p2 = r2.to_pcm().unwrap();
-        assert_eq!(p1.data, sent[i], "splitter altered chunk {i} on out1");
+        assert_eq!(&p1.data, expected, "splitter altered chunk {i} on out1");
         assert_eq!(p1.data, p2.data, "rtrb fan-outs diverged at chunk {i}");
     }
 }
@@ -144,11 +140,11 @@ async fn splitter_rtrb_broadcasts_timed() {
 async fn link_rtrb_forwards_timed() {
     let fmt = test_format();
     let ch = fmt.channels as usize;
-    let (mut tx, rx) = AudioLink::new_ports_rtrb(fmt.clone(), 16);
+    let (mut tx, rx) = AudioLink::new_ports_rtrb(fmt, 16);
 
     let (collect_tx, collect_rx) = mpsc::channel(16);
-    let out = SenderPort::new(fmt.clone(), collect_tx);
-    let _link = AudioLink::new_link_rtrb(fmt.clone(), 16, Box::new(rx), Box::new(out));
+    let out = SenderPort::new(fmt, collect_tx);
+    let _link = AudioLink::new_link_rtrb(fmt, 16, Box::new(rx), Box::new(out));
 
     let n = 6usize;
     let mut sent = Vec::new();
@@ -156,8 +152,8 @@ async fn link_rtrb_forwards_timed() {
         let mut sink = tx.sink().unwrap();
         for i in 0..n {
             let mut data = vec![0.0f32; chunk_frames() * ch];
-            for f in 0..chunk_frames() {
-                data[f] = (i * 3 + f) as f32 / 50.0;
+            for (f, sample) in data.iter_mut().take(chunk_frames()).enumerate() {
+                *sample = (i * 3 + f) as f32 / 50.0;
             }
             let audio = audio_with_samples(&fmt, data.clone());
             sent.push(data);
@@ -166,16 +162,16 @@ async fn link_rtrb_forwards_timed() {
         }
     }
 
-    let mut cp = ReceiverPort::new(fmt.clone(), collect_rx);
+    let mut cp = ReceiverPort::new(fmt, collect_rx);
     let mut cs = cp.stream().unwrap();
-    for i in 0..n {
+    for (i, expected) in sent.iter().enumerate().take(n) {
         let got = tokio::time::timeout(Duration::from_secs(1), cs.next())
             .await
             .expect("collect empty")
             .expect("collect ended");
         assert_eq!(
-            got.to_pcm().unwrap().data,
-            sent[i],
+            &got.to_pcm().unwrap().data,
+            expected,
             "link_rtrb altered/reordered chunk {i}"
         );
     }
@@ -190,29 +186,24 @@ async fn full_graph_rtrb_original_reaches_virt_mic_timed() {
     let ch = fmt.channels as usize;
 
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let mut out_original = splitter.create_output_rtrb();
 
-    let mixer = AudioMixer::new(fmt.clone());
+    let mixer = AudioMixer::new(fmt);
     // Only the original (leader) is connected; translation arrives later in
     // production, so here it is absent — the mixer must still emit promptly.
     mixer.add_input_leader(out_original.as_mut(), 0.5).unwrap();
     let mixer_out = mixer.get_output_rtrb();
 
     let (virt_tx, virt_rx) = mpsc::channel(32);
-    let virt_out = SenderPort::new(fmt.clone(), virt_tx);
-    let _link_virt =
-        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let virt_out = SenderPort::new(fmt, virt_tx);
+    let _link_virt = AudioLink::new_link_rtrb(fmt, 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);
     mixer.clone().run_rtrb();
 
-    let mut virt_port = ReceiverPort::new(fmt.clone(), virt_rx);
+    let mut virt_port = ReceiverPort::new(fmt, virt_rx);
     let mut vstream = virt_port.stream().unwrap();
     let reader = tokio::spawn(async move {
         let mut arrivals: Vec<(f64, crate::audio::PcmAudio)> = Vec::new();
@@ -282,26 +273,21 @@ async fn full_graph_rtrb_original_independent_of_late_translation_timed() {
     let ch = fmt.channels as usize;
 
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let mut out_original = splitter.create_output_rtrb();
 
     // Translation input is left EMPTY initially; we feed it only after a
     // simulated translation lag.
-    let (_tr_tx, mut tr_rx) = AudioLink::new_ports_rtrb(fmt.clone(), 32);
+    let (_tr_tx, mut tr_rx) = AudioLink::new_ports_rtrb(fmt, 32);
 
-    let mixer = AudioMixer::new(fmt.clone());
+    let mixer = AudioMixer::new(fmt);
     mixer.add_input(&mut tr_rx, 1.0).unwrap();
     mixer.add_input_leader(out_original.as_mut(), 0.5).unwrap();
     let mixer_out = mixer.get_output_rtrb();
 
     let (virt_tx, virt_rx) = mpsc::channel(64);
-    let virt_out = SenderPort::new(fmt.clone(), virt_tx);
-    let _link_virt =
-        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let virt_out = SenderPort::new(fmt, virt_tx);
+    let _link_virt = AudioLink::new_link_rtrb(fmt, 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);
@@ -313,7 +299,7 @@ async fn full_graph_rtrb_original_independent_of_late_translation_timed() {
     let impulse_audio = audio_with_samples(&fmt, impulse);
 
     // Reader watches the virtual mic and records when the original impulse lands.
-    let mut virt_port = ReceiverPort::new(fmt.clone(), virt_rx);
+    let mut virt_port = ReceiverPort::new(fmt, virt_rx);
     let mut vstream = virt_port.stream().unwrap();
     let feed_start = Instant::now();
     let reader = tokio::spawn(async move {

@@ -458,6 +458,12 @@ impl Pipelines {
     }
 }
 
+impl Default for Pipelines {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,12 +498,9 @@ mod tests {
         // Test TO_INTERNAL
         let internal_format = AudioFormat::from(EncodedAudioFormat::internal_format());
         let stats = Arc::new(LatencyStats::default());
-        let to_mono = AudioPipeline::new_input_pipeline(
-            stats.clone(),
-            spec_44100_stereo.clone(),
-            internal_format,
-        )
-        .unwrap();
+        let to_mono =
+            AudioPipeline::new_input_pipeline(stats.clone(), spec_44100_stereo, internal_format)
+                .unwrap();
         assert!(!to_mono.is_empty());
 
         // Test FROM_INTERNAL

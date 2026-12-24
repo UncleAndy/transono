@@ -34,6 +34,7 @@ pub struct AudioBuffer {
 
 impl AudioBuffer {
     /// Creates a new audio buffer and returns a pair (producer, consumer).
+    #[allow(clippy::new_ret_no_self)]
     pub fn new(frame_count: usize) -> Result<(FrameProducer, FrameConsumer)> {
         let pool = Arc::new(FramePool::new(frame_count));
 
@@ -226,27 +227,21 @@ impl FrameConsumer {
         offset: &mut usize,
         output: &mut [f32],
     ) {
-        loop {
+        if current.is_none() {
+            *current = self.receive();
+
             if current.is_none() {
-                *current = self.receive();
-
-                if current.is_none() {
-                    output.fill(0.0);
-                    return;
-                }
-
-                *offset = 0;
+                output.fill(0.0);
+                return;
             }
 
-            let finished = self.read_frame(current.unwrap(), offset, output);
+            *offset = 0;
+        }
 
-            if finished {
-                if let Some(id) = current.take() {
-                    let _ = self.release(id);
-                }
-            }
+        let finished = self.read_frame(current.unwrap(), offset, output);
 
-            return;
+        if finished && let Some(id) = current.take() {
+            let _ = self.release(id);
         }
     }
 

@@ -147,6 +147,7 @@ pub struct ConsoleApp {
 
 impl ConsoleApp {
     /// Creates a new console application with the necessary event and indicator receivers.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         direct_rx: mpsc::UnboundedReceiver<SessionEvent>,
         back_rx: mpsc::UnboundedReceiver<SessionEvent>,
@@ -218,50 +219,50 @@ impl ConsoleApp {
                 .checked_sub(last_tick.elapsed())
                 .unwrap_or_else(|| Duration::from_secs(0));
 
-            if event::poll(timeout)? {
-                if let Event::Key(key) = event::read()? {
-                    match key.code {
-                        KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
-                        // Direct (RU->EN, left panel): 'z' = Mix, 'x' = Original
-                        KeyCode::Char('z') => {
-                            self.direct_mode = AudioMode::Mix;
-                            self.apply_mode(
-                                &self.direct_mixer,
-                                self.direct_translate_ch,
-                                self.direct_original_ch,
-                                self.direct_mode,
-                            );
-                        }
-                        KeyCode::Char('x') => {
-                            self.direct_mode = AudioMode::Original;
-                            self.apply_mode(
-                                &self.direct_mixer,
-                                self.direct_translate_ch,
-                                self.direct_original_ch,
-                                self.direct_mode,
-                            );
-                        }
-                        // Back (EN->RU, right panel): ',' = Mix, '.' = Original
-                        KeyCode::Char(',') => {
-                            self.back_mode = AudioMode::Mix;
-                            self.apply_mode(
-                                &self.back_mixer,
-                                self.back_translate_ch,
-                                self.back_original_ch,
-                                self.back_mode,
-                            );
-                        }
-                        KeyCode::Char('.') => {
-                            self.back_mode = AudioMode::Original;
-                            self.apply_mode(
-                                &self.back_mixer,
-                                self.back_translate_ch,
-                                self.back_original_ch,
-                                self.back_mode,
-                            );
-                        }
-                        _ => {}
+            if event::poll(timeout)?
+                && let Event::Key(key) = event::read()?
+            {
+                match key.code {
+                    KeyCode::Char('q') | KeyCode::Esc => self.should_quit = true,
+                    // Direct (RU->EN, left panel): 'z' = Mix, 'x' = Original
+                    KeyCode::Char('z') => {
+                        self.direct_mode = AudioMode::Mix;
+                        self.apply_mode(
+                            &self.direct_mixer,
+                            self.direct_translate_ch,
+                            self.direct_original_ch,
+                            self.direct_mode,
+                        );
                     }
+                    KeyCode::Char('x') => {
+                        self.direct_mode = AudioMode::Original;
+                        self.apply_mode(
+                            &self.direct_mixer,
+                            self.direct_translate_ch,
+                            self.direct_original_ch,
+                            self.direct_mode,
+                        );
+                    }
+                    // Back (EN->RU, right panel): ',' = Mix, '.' = Original
+                    KeyCode::Char(',') => {
+                        self.back_mode = AudioMode::Mix;
+                        self.apply_mode(
+                            &self.back_mixer,
+                            self.back_translate_ch,
+                            self.back_original_ch,
+                            self.back_mode,
+                        );
+                    }
+                    KeyCode::Char('.') => {
+                        self.back_mode = AudioMode::Original;
+                        self.apply_mode(
+                            &self.back_mixer,
+                            self.back_translate_ch,
+                            self.back_original_ch,
+                            self.back_mode,
+                        );
+                    }
+                    _ => {}
                 }
             }
 

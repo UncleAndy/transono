@@ -37,6 +37,7 @@ pub struct SessionUpdateEvent {
     pub session: SessionConfig,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl SessionUpdateEvent {
     /// Build a [`ProtocolCommand::SessionUpdate`] with the given session config.
     pub fn new(session: SessionConfig) -> ProtocolCommand {
@@ -59,6 +60,7 @@ pub struct InputAudioBufferAppend {
     pub audio: Bytes,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl InputAudioBufferAppend {
     /// Build a [`ProtocolCommand::InputAudioBufferAppend`] from raw audio bytes.
     pub fn new(audio: impl Into<Bytes>) -> ProtocolCommand {
@@ -77,6 +79,7 @@ pub struct InputAudioBufferCommit {
     pub event_type: &'static str,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl InputAudioBufferCommit {
     /// Build a [`ProtocolCommand::InputAudioBufferCommit`].
     pub fn new() -> ProtocolCommand {
@@ -94,6 +97,7 @@ pub struct ResponseCreate {
     pub event_type: &'static str,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl ResponseCreate {
     /// Build a [`ProtocolCommand::ResponseCreate`].
     pub fn new() -> ProtocolCommand {
@@ -111,6 +115,7 @@ pub struct ResponseCancel {
     pub event_type: &'static str,
 }
 
+#[allow(clippy::new_ret_no_self)]
 impl ResponseCancel {
     /// Build a [`ProtocolCommand::ResponseCancel`].
     pub fn new() -> ProtocolCommand {

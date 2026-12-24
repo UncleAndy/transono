@@ -10,7 +10,7 @@ async fn main() -> anyhow::Result<()> {
     for dev in out_devs.clone() {
         println!(
             "    {} {:?} {:?}",
-            dev.to_string(),
+            dev,
             dev.default_input_config(),
             dev.default_output_config()
         )
@@ -21,7 +21,7 @@ async fn main() -> anyhow::Result<()> {
     for dev in in_devs.clone() {
         println!(
             "    {} {:?} {:?}",
-            dev.to_string(),
+            dev,
             dev.default_input_config(),
             dev.default_output_config()
         )

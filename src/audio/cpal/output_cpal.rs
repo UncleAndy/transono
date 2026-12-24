@@ -165,7 +165,7 @@ impl AudioOutput for AudioOutputCpal {
 
     #[inline]
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 
     fn set_stats(&mut self, stats: Arc<LatencyStats>) {
@@ -215,7 +215,7 @@ fn select_config_with_fallback(device: &Device) -> Result<(StreamConfig, SampleF
 
     // Проверяем, что устройство действительно принимает запрошенный фикс-буфер.
     if let Err(e) = device.build_output_stream::<f32, _, _>(
-        config.clone(),
+        config,
         |_: &mut [f32], _: &cpal::OutputCallbackInfo| {},
         |_| {},
         None,

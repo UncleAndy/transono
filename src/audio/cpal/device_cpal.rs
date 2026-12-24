@@ -10,6 +10,12 @@ pub struct AudioDevicesCpal {
     host: Host,
 }
 
+impl Default for AudioDevicesCpal {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl AudioDevicesCpal {
     /// Creates a new manager with the default host.
     pub fn new() -> Self {

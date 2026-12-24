@@ -25,7 +25,7 @@ impl Backend for PipewireBackend {
             .count();
 
         match present {
-            4 => return Ok(()),
+            4 => Ok(()),
 
             0 => {
                 let devices = VirtualAudioDevices::create(lang)?;
@@ -181,7 +181,7 @@ impl VirtualAudioDevices {
             .args(["list", "short", "modules"])
             .output();
 
-        if !output.is_ok() {
+        if output.is_err() {
             return Err(CoreError::Internal(
                 "failed to execute 'pactl list short modules'".to_string(),
             ));

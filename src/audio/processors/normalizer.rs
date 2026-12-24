@@ -202,7 +202,7 @@ mod tests {
 
         let config = NormalizerConfig {
             normalization_type: NormalizationType::Rms,
-            target_level: 0.70710678,
+            target_level: std::f32::consts::FRAC_1_SQRT_2,
         };
         let mut normalizer = Normalizer::new(config);
 

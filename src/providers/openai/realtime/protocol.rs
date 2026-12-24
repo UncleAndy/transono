@@ -28,7 +28,7 @@ impl Protocol for RealtimeProtocol {
     const ENDPOINT: &'static str = "/v1/realtime";
 
     fn encode(&self, command: &Self::Command) -> Result<TransportData> {
-        let json = serde_json::to_string(command).map_err(|e| ProtocolError::Json(e))?;
+        let json = serde_json::to_string(command).map_err(ProtocolError::Json)?;
         Ok(TransportData::Text(json.into()))
     }
 

@@ -3,6 +3,9 @@
 use crate::audio::frame::AudioFrame;
 
 /// Event produced by a provider session during its lifetime.
+// `AudioFrame` is a fixed-size, allocation-free hot-path buffer; boxing it here
+// would introduce an allocation in the event path.
+#[allow(clippy::large_enum_variant)]
 pub enum ProviderEvent {
     /// Transport connection to the remote backend is established.
     Connected,

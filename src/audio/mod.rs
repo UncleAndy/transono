@@ -4,6 +4,7 @@
 //! slice-based processing. Device backends: [`cpal`], and `pipewire` on Linux.
 
 /// Universal audio container and device layout.
+#[allow(clippy::module_inception)]
 pub mod audio;
 /// High-level audio buffer management and lock-free queues.
 pub mod audio_buffer;

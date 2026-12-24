@@ -71,7 +71,7 @@ impl AudioInput for MockInput {
         Ok(())
     }
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 }
 
@@ -80,11 +80,7 @@ impl AudioInput for MockInput {
 async fn splitter_rtrb_broadcasts_to_all_outputs() {
     let fmt = test_format();
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let mut out1 = splitter.create_output_rtrb();
     let mut out2 = splitter.create_output_rtrb();
     splitter.start_rtrb();
@@ -123,11 +119,11 @@ async fn splitter_rtrb_broadcasts_to_all_outputs() {
 #[tokio::test]
 async fn link_rtrb_forwards_between_ports() {
     let fmt = test_format();
-    let (mut tx, rx) = AudioLink::new_ports_rtrb(fmt.clone(), 8);
+    let (mut tx, rx) = AudioLink::new_ports_rtrb(fmt, 8);
 
     let (collect_tx, collect_rx) = mpsc::channel(8);
-    let out = SenderPort::new(fmt.clone(), collect_tx);
-    let _link = AudioLink::new_link_rtrb(fmt.clone(), 8, Box::new(rx), Box::new(out));
+    let out = SenderPort::new(fmt, collect_tx);
+    let _link = AudioLink::new_link_rtrb(fmt, 8, Box::new(rx), Box::new(out));
 
     let frames = 12usize;
     let ch = fmt.channels as usize;
@@ -139,7 +135,7 @@ async fn link_rtrb_forwards_between_ports() {
         sink.send(audio.clone()).await.unwrap();
     }
 
-    let mut cp = ReceiverPort::new(fmt.clone(), collect_rx);
+    let mut cp = ReceiverPort::new(fmt, collect_rx);
     let mut cs = cp.stream().unwrap();
     let got = tokio::time::timeout(Duration::from_secs(1), cs.next())
         .await
@@ -157,16 +153,12 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
     let ch = fmt.channels as usize;
 
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let out_translate = splitter.create_output_rtrb();
     let mut out_original = splitter.create_output_rtrb();
 
-    let mixer = AudioMixer::new(fmt.clone());
-    let (to_mixer_tx, mut to_mixer_rx) = AudioLink::new_ports_rtrb(fmt.clone(), 32);
+    let mixer = AudioMixer::new(fmt);
+    let (to_mixer_tx, mut to_mixer_rx) = AudioLink::new_ports_rtrb(fmt, 32);
     // translation channel (carries the same splitter output in this test).
     mixer.add_input(&mut to_mixer_rx, 1.0).unwrap();
     // original is the LEADER.
@@ -175,10 +167,9 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
 
     // virt-mic sink.
     let (virt_tx, virt_rx) = mpsc::channel(32);
-    let virt_out = SenderPort::new(fmt.clone(), virt_tx);
-    let _link_tr = AudioLink::new_link_rtrb(fmt.clone(), 32, out_translate, Box::new(to_mixer_tx));
-    let _link_virt =
-        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let virt_out = SenderPort::new(fmt, virt_tx);
+    let _link_tr = AudioLink::new_link_rtrb(fmt, 32, out_translate, Box::new(to_mixer_tx));
+    let _link_virt = AudioLink::new_link_rtrb(fmt, 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);
@@ -190,7 +181,7 @@ async fn full_graph_rtrb_original_reaches_virt_mic() {
         hw_tx.send(audio_with_samples(&fmt, data)).await.unwrap();
     }
 
-    let mut virt_port = ReceiverPort::new(fmt.clone(), virt_rx);
+    let mut virt_port = ReceiverPort::new(fmt, virt_rx);
     let mut vstream = virt_port.stream().unwrap();
 
     let mut got_frames = 0usize;
@@ -231,28 +222,23 @@ async fn full_graph_rtrb_original_independent_of_late_translation() {
 
     // Original path: real mic -> splitter -> original out (leader).
     let (hw_tx, hw_rx) = mpsc::channel(64);
-    let mut splitter = AudioSplitter::new(
-        fmt.clone(),
-        32,
-        Box::new(MockInput::new(fmt.clone(), hw_rx)),
-    );
+    let mut splitter = AudioSplitter::new(fmt, 32, Box::new(MockInput::new(fmt, hw_rx)));
     let mut out_original = splitter.create_output_rtrb();
 
     // Translation path: a SEPARATE feed into the mixer (models the OpenAI
     // translation that, in production, arrives hundreds of ms later). Here the
     // translation input is left EMPTY while we check the original reaches the
     // mic — proving the original never waits for it.
-    let (_tr_tx, mut tr_rx) = AudioLink::new_ports_rtrb(fmt.clone(), 32);
+    let (_tr_tx, mut tr_rx) = AudioLink::new_ports_rtrb(fmt, 32);
 
-    let mixer = AudioMixer::new(fmt.clone());
+    let mixer = AudioMixer::new(fmt);
     mixer.add_input(&mut tr_rx, 1.0).unwrap();
     mixer.add_input_leader(out_original.as_mut(), 0.5).unwrap();
     let mixer_out = mixer.get_output_rtrb();
 
     let (virt_tx, virt_rx) = mpsc::channel(64);
-    let virt_out = SenderPort::new(fmt.clone(), virt_tx);
-    let _link_virt =
-        AudioLink::new_link_rtrb(fmt.clone(), 32, Box::new(mixer_out), Box::new(virt_out));
+    let virt_out = SenderPort::new(fmt, virt_tx);
+    let _link_virt = AudioLink::new_link_rtrb(fmt, 32, Box::new(mixer_out), Box::new(virt_out));
 
     splitter.start_rtrb();
     let mixer = Arc::new(mixer);
@@ -274,7 +260,7 @@ async fn full_graph_rtrb_original_independent_of_late_translation() {
     }
 
     // Read the virtual-mic output and confirm the original impulse arrived.
-    let mut virt_port = ReceiverPort::new(fmt.clone(), virt_rx);
+    let mut virt_port = ReceiverPort::new(fmt, virt_rx);
     let mut vstream = virt_port.stream().unwrap();
     let mut original_impulse_seen = false;
     let deadline = std::time::Instant::now() + Duration::from_secs(2);

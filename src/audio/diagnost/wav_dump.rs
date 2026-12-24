@@ -22,7 +22,7 @@ impl WavDump {
             sample_format: SampleFormat::Int,
         };
 
-        let writer = WavWriter::create(path, wav_spec).map_err(|e| CoreError::Hound(e))?;
+        let writer = WavWriter::create(path, wav_spec).map_err(CoreError::Hound)?;
 
         Ok(Self {
             writer: Some(writer),
@@ -45,7 +45,7 @@ impl DspProcessor for WavDump {
                     .as_mut()
                     .unwrap()
                     .write_sample(sample)
-                    .map_err(|e| CoreError::Hound(e))?;
+                    .map_err(CoreError::Hound)?;
             }
         }
 

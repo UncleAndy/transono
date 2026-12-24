@@ -13,6 +13,9 @@ use std::time::Duration;
 ///
 /// Can represent either a high-level [`AudioProcessor`] or a low-level
 /// [`DspProcessor`]. Used to build processing pipelines.
+// Variants are constructed once when building a pipeline; boxing them would
+// add indirection on the audio hot path for no practical memory win.
+#[allow(clippy::large_enum_variant)]
 pub enum Processor {
     /// Passes audio through without modification.
     Identity(IdentityProcessor),

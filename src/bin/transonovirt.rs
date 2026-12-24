@@ -45,7 +45,7 @@ struct Cli {
 fn get_cache_dir() -> PathBuf {
     let mut path = dirs::cache_dir().unwrap_or_else(|| PathBuf::from("/tmp"));
     path.push("transonovirt");
-    let _ = fs::create_dir_all(&path).expect("Не удалось создать директорию кэша");
+    fs::create_dir_all(&path).expect("Не удалось создать директорию кэша");
     path
 }
 
@@ -120,14 +120,13 @@ fn main() -> Result<()> {
                 .arg("-p")
                 .arg(pid.to_string())
                 .output()
+                && process.status.success()
             {
-                if process.status.success() {
-                    println!(
-                        "Виртуальные устройства для языка {} уже запущены (PID: {})",
-                        language, pid
-                    );
-                    return Ok(());
-                }
+                println!(
+                    "Виртуальные устройства для языка {} уже запущены (PID: {})",
+                    language, pid
+                );
+                return Ok(());
             }
         }
         // Stale pid file

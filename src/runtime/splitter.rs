@@ -172,9 +172,9 @@ mod tests {
     #[tokio::test]
     async fn test_audio_splitter() {
         let format = AudioFormat::from(EncodedAudioFormat::internal_format());
-        let (tx_port, rx_port) = AudioLink::new_ports(format.clone(), 10);
+        let (tx_port, rx_port) = AudioLink::new_ports(format, 10);
 
-        let mut splitter = AudioSplitter::new(format.clone(), 10, Box::new(rx_port));
+        let mut splitter = AudioSplitter::new(format, 10, Box::new(rx_port));
         let mut out1 = splitter.create_output();
         let mut out2 = splitter.create_output();
 

@@ -46,7 +46,7 @@ impl WebSocketTransport {
         // Background task draining outbound frames to the socket.
         tokio::spawn(async move {
             while let Some(msg) = rx.recv().await {
-                if let Err(_) = writer.send(msg).await {
+                if writer.send(msg).await.is_err() {
                     break;
                 }
             }

@@ -135,7 +135,7 @@ mod tests {
         let got = rx.try_recv();
         assert!(got.is_some());
         // internal_format is mono (1 channel) x 4 frames.
-        assert_eq!(got.unwrap().to_pcm().unwrap().data.len(), 4 * 1);
+        assert_eq!(got.unwrap().to_pcm().unwrap().data.len(), 4);
     }
 
     #[test]

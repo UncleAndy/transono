@@ -35,10 +35,7 @@ impl AudioInputCpal {
     pub fn new(device: Device, stats: Arc<LatencyStats>) -> Result<Self> {
         let (config, sample_format) = select_config_with_fallback(&device)?;
 
-        let spec = AudioSpec::new(
-            config.sample_rate,
-            Channels::Discrete(config.channels as u16),
-        );
+        let spec = AudioSpec::new(config.sample_rate, Channels::Discrete(config.channels));
 
         let format = AudioFormat {
             sample_rate: config.sample_rate,
@@ -121,7 +118,6 @@ impl AudioInputCpal {
                         }
                         Err(mpsc::error::TrySendError::Closed(_)) => {
                             // линия уже остановлена
-                            return;
                         }
                     }
                 },
@@ -164,7 +160,7 @@ impl AudioInput for AudioInputCpal {
 
     #[inline]
     fn format(&self) -> AudioFormat {
-        self.format.clone()
+        self.format
     }
 
     fn set_stats(&mut self, stats: Arc<LatencyStats>) {
@@ -214,7 +210,7 @@ fn select_config_with_fallback(device: &Device) -> Result<(StreamConfig, SampleF
 
     // Проверяем, что устройство действительно принимает запрошенный фикс-буфер.
     if let Err(e) = device.build_input_stream::<f32, _, _>(
-        config.clone(),
+        config,
         |_, _: &cpal::InputCallbackInfo| {},
         |_| {},
         None,
