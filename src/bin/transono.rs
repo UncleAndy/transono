@@ -19,6 +19,7 @@ use transono::core::provider::Provider;
 use transono::ctl::create_backend;
 use transono::line::TranslationLine;
 use transono::providers::assemblyai::{AssemblyAiConfig, AssemblyAiProvider};
+use transono::providers::aws_nova::{AwsNovaConfig, AwsNovaProvider};
 use transono::providers::azure::{AzureConfig, AzureProvider};
 use transono::providers::elevenlabs::{ElevenLabsConfig, ElevenLabsProvider};
 use transono::providers::gladia::{GladiaConfig, GladiaProvider};
@@ -37,7 +38,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia or inworld
+    /// Translation backend: openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia, inworld or aws-nova
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -82,6 +83,14 @@ async fn main() -> Result<()> {
             let forward = XaiProvider::new(config.clone());
             config.with_target_language(language_self);
             let back = XaiProvider::new(config);
+            run_app(forward, back, language).await
+        }
+        "aws-nova" => {
+            let mut config = AwsNovaConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = AwsNovaProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = AwsNovaProvider::new(config);
             run_app(forward, back, language).await
         }
         "inworld" => {
@@ -149,7 +158,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia or inworld",
+            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox, elevenlabs, speechmatics, assemblyai, gladia, inworld or aws-nova",
             other
         )),
     }
