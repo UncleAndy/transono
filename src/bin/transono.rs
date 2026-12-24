@@ -19,6 +19,7 @@ use transono::core::provider::Provider;
 use transono::ctl::create_backend;
 use transono::line::TranslationLine;
 use transono::providers::azure::{AzureConfig, AzureProvider};
+use transono::providers::elevenlabs::{ElevenLabsConfig, ElevenLabsProvider};
 use transono::providers::google::live::{GeminiLiveConfig, GeminiLiveProvider};
 use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
@@ -32,7 +33,7 @@ use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini, palabra, xai, azure or soniox
+    /// Translation backend: openai, gemini, palabra, xai, azure, soniox or elevenlabs
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -79,6 +80,14 @@ async fn main() -> Result<()> {
             let back = XaiProvider::new(config);
             run_app(forward, back, language).await
         }
+        "elevenlabs" => {
+            let mut config = ElevenLabsConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = ElevenLabsProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = ElevenLabsProvider::new(config);
+            run_app(forward, back, language).await
+        }
         "soniox" => {
             let mut config = SonioxConfig::from_env()?;
             config.with_target_language(language);
@@ -104,7 +113,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini, palabra, xai, azure or soniox",
+            "unknown provider '{}': expected openai, gemini, palabra, xai, azure, soniox or elevenlabs",
             other
         )),
     }
