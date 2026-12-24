@@ -23,13 +23,14 @@ use transono::providers::openai::translation::{
     OpenAITranslationConfig, OpenAITranslationProvider,
 };
 use transono::providers::palabra::{PalabraConfig, PalabraProvider};
+use transono::providers::xai::{XaiConfig, XaiProvider};
 use transono::runtime::{AudioLink, AudioMixer, AudioSplitter};
 
 /// Command-line options for the two-way translation application.
 #[derive(Parser, Debug)]
 #[command(name = "transono")]
 struct Cli {
-    /// Translation backend: openai, gemini or palabra
+    /// Translation backend: openai, gemini, palabra or xai
     #[arg(long, default_value = "openai")]
     provider: String,
 }
@@ -68,6 +69,14 @@ async fn main() -> Result<()> {
             let back = GeminiLiveProvider::new(config);
             run_app(forward, back, language).await
         }
+        "xai" => {
+            let mut config = XaiConfig::from_env()?;
+            config.with_target_language(language);
+            let forward = XaiProvider::new(config.clone());
+            config.with_target_language(language_self);
+            let back = XaiProvider::new(config);
+            run_app(forward, back, language).await
+        }
         "palabra" => {
             let mut config = PalabraConfig::from_env()?;
             config.with_target_language(language);
@@ -77,7 +86,7 @@ async fn main() -> Result<()> {
             run_app(forward, back, language).await
         }
         other => Err(anyhow!(
-            "unknown provider '{}': expected openai, gemini or palabra",
+            "unknown provider '{}': expected openai, gemini, palabra or xai",
             other
         )),
     }
